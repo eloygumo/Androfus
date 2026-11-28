@@ -28,7 +28,6 @@ Depends:
  exfatprogs,
  ntfs-3g,
  e2fsprogs,
- util-linux,
  polkitd | policykit-1,
  7zip | p7zip-full
 Recommends:

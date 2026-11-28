@@ -79,7 +79,7 @@ Architecture: all
 Installed-Size: ${INSTALLED_SIZE}
 Maintainer: eloygumo <174521841+eloygumo@users.noreply.github.com>
 Homepage: https://github.com/eloygumo/Androfus
-Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, parted, dosfstools, exfatprogs, ntfs-3g, e2fsprogs, util-linux, polkitd | policykit-1, 7zip | p7zip-full
+Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, parted, dosfstools, exfatprogs, ntfs-3g, e2fsprogs, polkitd | policykit-1, 7zip | p7zip-full
 Recommends: wimtools, grub-efi-amd64-bin, grub-pc-bin, grub2-common, python3-cryptography, python3-serial, usbutils, zstd, xz-utils, smartmontools, rsync, gdisk, adb, fastboot
 Suggests: cryptsetup, btrfs-progs, xfs-progs, f2fs-tools, udftools, clamav, usbguard, gddrescue, testdisk
 Description: 15-module Linux USB Engineering Suite, MultiBoot Studio & Disk Lab
