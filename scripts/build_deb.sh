@@ -89,10 +89,13 @@ Description: Bootable USB creator, MultiBoot studio, disk lab & UART/ADB toolkit
  hardware devices.
 EOF
 
+# Maintainer scripts
+cp debian/postinst "${PKG_ROOT}/DEBIAN/postinst"
+
 DEB_FILE="${OUT_DIR}/androfus_${VERSION}-1_all.deb"
 find "$PKG_ROOT" -type d -exec chmod 0755 {} +
 find "$PKG_ROOT" -type f -exec chmod 0644 {} +
-chmod 0755 "${PKG_ROOT}/usr/bin/androfus" "${PKG_ROOT}/usr/libexec/androfus-helper"
+chmod 0755 "${PKG_ROOT}/usr/bin/androfus" "${PKG_ROOT}/usr/libexec/androfus-helper" "${PKG_ROOT}/DEBIAN/postinst"
 dpkg-deb --root-owner-group --build "$PKG_ROOT" "$DEB_FILE"
 
 echo "==> Paquete .deb generado correctamente:"

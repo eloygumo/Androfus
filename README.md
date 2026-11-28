@@ -22,6 +22,10 @@ Construido en **Python 3 + GTK4 + Libadwaita** con estética oscura *Obsidian Em
 - **Laboratorio Hardware:**
   - **Consola Serial UART** (`/dev/ttyUSB*`, `/dev/ttyACM*`, CH340, CP2102, FTDI, Arduino, ESP32) con soporte `pyserial` y fallback nativo POSIX `termios` + vista HEX.
   - **Panel ADB & Fastboot** con detección automática de dispositivos, info rápida (`getprop`), instalación de APKs, reinicio a Recovery/Bootloader y consola de comandos.
+- **Experiencia de bienvenida y menú en terminal (`apt` + CLI + GUI):**
+  - Al instalar con `apt`, `debian/postinst` muestra un **mensaje de bienvenida en verde** (en inglés) con el logo de Androfus y los comandos rápidos.
+  - Pantalla de bienvenida Obsidian Emerald la primera vez que abres la interfaz gráfica (accesible siempre desde el menú `Welcome Screen`).
+  - `androfus help` muestra la guía completa desde la terminal y `androfus --menu` abre un menú interactivo completo por consola (que también arranca automáticamente en SSH/entornos sin entorno gráfico).
 - **Protección de discos del sistema:**
   - Tanto la UI como `/usr/libexec/androfus-helper` validan estrictamente mediante `lsblk` que el destino sea un dispositivo USB/extraíble y rechazan cualquier disco que contenga `/`, `/boot`, `/home` o almacenamiento interno.
 
@@ -54,10 +58,13 @@ cd Androfus
 PYTHONPATH=src python3 -m androfus
 ```
 
-### Comandos CLI rápidos
+### Comandos CLI rápidos y menú interactivo
 
 ```bash
-androfus --list-usb
+androfus --menu                # Menú interactivo en terminal
+androfus help                  # Ayuda completa con módulos y consejos
+androfus welcome               # Banner de bienvenida en verde
+androfus --list-usb            # Listar unidades USB extraíbles seguras
 androfus --inspect /ruta/a/debian.iso
 androfus --hash /ruta/a/debian.iso
 ```

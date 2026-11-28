@@ -82,3 +82,14 @@ button.destructive-action {
   border-radius: 10px;
   font-weight: 700;
 }
+
+.androfus-welcome-title {
+  color: #34d399;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.androfus-welcome-subtitle {
+  color: #d1d5db;
+  font-size: 13px;
+}

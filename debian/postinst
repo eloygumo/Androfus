@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = "configure" ]; then
+    printf '\n\033[1;32m'
+    cat <<'EOF'
+    ___              __           ____
+   /   |  ____  ____/ /________  / __/_  _______
+  / /| | / __ \/ __  / ___/ __ \/ /_/ / / / ___/
+ / ___ |/ / / / /_/ / /  / /_/ / __/ /_/ (__  )
+/_/  |_/_/ /_/\__,_/_/   \____/_/  \__,_/____/
+
+Welcome to Androfus for Linux!
+Open-source Bootable USB Creator, Androy MultiBoot Studio, Disk Lab & UART/ADB Toolkit.
+Protected by Polkit (pkexec): system & OS disks are automatically blocked.
+EOF
+    printf '\033[0;92m'
+    cat <<'EOF'
+
+  * Launch Desktop GUI : androfus
+  * Interactive Menu   : androfus --menu
+  * Full Help Guide    : androfus help
+  * GitHub Repository  : https://github.com/eloygumo/Androfus
+
+EOF
+    printf '\033[0m'
+fi
+
+#DEBHELPER#
+
+exit 0

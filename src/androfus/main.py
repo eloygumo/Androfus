@@ -1,12 +1,18 @@
-"""Entrypoint for Androfus (GTK4/Libadwaita GUI + quick CLI diagnostics)."""
+"""Entrypoint for Androfus (GTK4/Libadwaita GUI, interactive terminal menu & CLI)."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from androfus import APP_NAME, __version__
+from androfus.cli_ui import (
+    render_full_help,
+    render_welcome_banner,
+    run_interactive_menu,
+)
 from androfus.core.disks import format_bytes, list_usb_disks
 from androfus.core.iso import compute_checksum, inspect_image
 
@@ -14,8 +20,12 @@ from androfus.core.iso import compute_checksum, inspect_image
 def build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="androfus",
+        add_help=False,
         description=f"{APP_NAME} {__version__} — Bootable USB, MultiBoot, Disk Lab & UART/ADB Toolkit",
     )
+    parser.add_argument("-h", "--help", action="store_true", help="Show full Androfus help and exit")
+    parser.add_argument("-m", "--menu", action="store_true", help="Open interactive terminal menu")
+    parser.add_argument("--welcome", action="store_true", help="Show green welcome banner and exit")
     parser.add_argument("--version", action="version", version=f"androfus {__version__}")
     parser.add_argument("--list-usb", action="store_true", help="List detected safe removable USB drives")
     parser.add_argument("--inspect", metavar="ISO", help="Inspect an ISO/IMG file and print JSON metadata")
@@ -27,6 +37,19 @@ def main(argv: list[str] | None = None) -> int:
     args_list = sys.argv[1:] if argv is None else argv
     parser = build_cli_parser()
     args, remaining = parser.parse_known_args(args_list)
+
+    subcmd = remaining[0].lower() if remaining else None
+
+    if args.help or subcmd == "help":
+        print(render_full_help())
+        return 0
+
+    if args.welcome or subcmd == "welcome":
+        print(render_welcome_banner())
+        return 0
+
+    if args.menu or subcmd == "menu":
+        return run_interactive_menu()
 
     if args.list_usb:
         devices = list_usb_disks()
@@ -46,6 +69,10 @@ def main(argv: list[str] | None = None) -> int:
         digest = compute_checksum(args.hash, "sha256")
         print(f"{digest}  {args.hash}")
         return 0
+
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        print("No display server detected — launching Androfus interactive terminal menu...")
+        return run_interactive_menu()
 
     from androfus.ui.window import run_gui
 
