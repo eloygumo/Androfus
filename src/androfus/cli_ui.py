@@ -24,12 +24,19 @@ AMBER = "\033[1;33m"
 RED = "\033[1;31m"
 RESET = "\033[0m"
 
-ASCII_LOGO = (
-    "    ___              __           ____          \n"
-    "   /   |  ____  ____/ /________  / __/_  _______\n"
-    "  / /| | / __ \\/ __  / ___/ __ \\/ /_/ / / / ___/\n"
-    " / ___ |/ / / / /_/ / /  / /_/ / __/ /_/ (__  ) \n"
-    "/_/  |_/_/ /_/\\__,_/_/   \\____/_/  \\__,_/____/  "
+USB_LOGO_LINES: tuple[str, ...] = (
+    "   ▄████████▄   ",
+    "   ██▀ ██ ▀██   ",
+    "   ██████████   ",
+    "▄██████████████▄",
+    "████████▀███████",
+    "███████▀ ███████",
+    "█████▀   ▀▀▀████",
+    "████       ▄████",
+    "███████  ▄██████",
+    "██████▀▄████████",
+    "▀██████████████▀",
+    "  ▀▀████████▀▀  ",
 )
 
 
@@ -44,31 +51,25 @@ def _c(code: str, text: str, enabled: bool) -> str:
 
 
 def render_welcome_banner(color: bool | None = None) -> str:
-    """Return the emerald/green English welcome banner for CLI and apt install."""
+    """Return the emerald/green English welcome banner with USB pendrive logo."""
     enabled = use_color(color)
-    lines = [
-        _c(GREEN, ASCII_LOGO, enabled),
+    info_lines = [
         "",
-        _c(
-            GREEN,
-            f"Welcome to Androfus for Linux! (v{__version__})",
-            enabled,
-        ),
-        _c(
-            BRIGHT_GREEN,
-            "Open-source Bootable USB Creator, Androy MultiBoot Studio, Disk Lab & UART/ADB Toolkit.",
-            enabled,
-        ),
-        _c(
-            DIM,
-            "Protected by Polkit (pkexec): system & OS disks are blocked automatically.",
-            enabled,
-        ),
+        _c(GREEN, f"ANDROFUS FOR LINUX  (v{__version__})", enabled),
+        _c(MINT, "────────────────────────────────────────────────────", enabled),
+        _c(GREEN, "Welcome to Androfus for Linux!", enabled),
+        _c(BRIGHT_GREEN, "Open-source Bootable USB Creator, MultiBoot Studio,", enabled),
+        _c(BRIGHT_GREEN, "Disk Lab & UART/ADB Hardware Toolkit.", enabled),
         "",
         f"  {_c(GREEN, '•', enabled)} Launch Desktop GUI : {_c(BOLD, 'androfus', enabled)}",
         f"  {_c(GREEN, '•', enabled)} Interactive Menu   : {_c(BOLD, 'androfus --menu', enabled)}",
-        f"  {_c(GREEN, '•', enabled)} Full Documentation : {_c(BOLD, 'androfus help', enabled)}",
-        f"  {_c(GREEN, '•', enabled)} Source & Releases  : {_c(MINT, HOMEPAGE, enabled)}",
+        f"  {_c(GREEN, '•', enabled)} Full Help Guide    : {_c(BOLD, 'androfus help', enabled)}",
+        f"  {_c(GREEN, '•', enabled)} GitHub Repository  : {_c(MINT, HOMEPAGE, enabled)}",
+        _c(DIM, "Protected by Polkit (pkexec) — OS disks stay safe.", enabled),
+    ]
+    lines = [
+        f"  {_c(GREEN, logo_line, enabled)}    {info_line}"
+        for logo_line, info_line in zip(USB_LOGO_LINES, info_lines)
     ]
     return "\n".join(lines)
 
@@ -178,17 +179,20 @@ class _TerminalMenu:
         usbs = self._safe_usb_list()
         serials = self._safe_serial_count()
         self.write("")
-        self.write(_c(GREEN, ASCII_LOGO, self._color))
-        self.write(
-            _c(BRIGHT_GREEN, f"  Androfus Interactive Terminal Menu  •  v{__version__}", self._color)
+        mini_usb = (
+            "   ▄████▄   ",
+            "  ▄██████▄  ",
+            "  ██▀ ▀███  ",
+            "  ▀██████▀  ",
         )
-        self.write(
-            _c(
-                DIM,
-                f"  Detected: {len(usbs)} removable USB drive(s)  |  {serials} serial port(s)",
-                self._color,
-            )
-        )
+        header_info = [
+            _c(GREEN, f"ANDROFUS INTERACTIVE MENU  •  v{__version__}", self._color),
+            _c(BRIGHT_GREEN, "Androfus Interactive Terminal Menu", self._color),
+            _c(DIM, f"Detected: {len(usbs)} removable USB drive(s)  |  {serials} serial port(s)", self._color),
+            _c(DIM, "Type 'h' for help, 'g' for Desktop GUI, or '0' to exit.", self._color),
+        ]
+        for u_line, h_line in zip(mini_usb, header_info):
+            self.write(f"  {_c(GREEN, u_line, self._color)}  {h_line}")
 
         rows = [
             ("1", "List & Inspect Removable USB Drives"),
