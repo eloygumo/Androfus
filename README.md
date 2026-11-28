@@ -32,12 +32,12 @@
 
 Built with **Python 3 + GTK4 + Libadwaita** in a clean, distraction-free workstation design (*Graphite & Emerald*), Androfus replaces half a dozen separate USB tools with one cohesive suite — available as a **native desktop app**, a **full-screen `cfdisk`-style terminal UI** (`androfus --menu`), and a **scriptable CLI**.
 
-| | Highlight | Details |
-| :--- | :--- | :--- |
-| **🛡️** | **Polkit System-Disk Guard** | The GUI never runs as `root`. Privileged writes run inside `/usr/libexec/androfus-helper` via `pkexec` and strictly block `/`, `/boot`, `/home`, and internal SATA/NVMe disks. |
-| **⚡** | **Desktop GUI + Terminal TUI** | Launch `androfus` on GNOME/KDE/XFCE or run `androfus --menu` over SSH or headless Linux. |
-| **🔐** | **AndroVault Ultra & LUKS2** | Proprietary `.avlt v2` cascade encryption (**ChaCha20-Poly1305 + AES-256-GCM + Scrypt + PBKDF2-SHA512**) unreadable outside Androfus, plus native LUKS2 support. |
-| **🌍** | **Automatic Localization** | **English (`en`)** by default across GUI, TUI, and CLI, with automatic **Spanish (`es`)** detection from Linux system locale or manual override via `--lang`. |
+| Highlight | Details |
+| :--- | :--- |
+| **Polkit System-Disk Guard** | The GUI never runs as `root`. Privileged writes run inside `/usr/libexec/androfus-helper` via `pkexec` and strictly block `/`, `/boot`, `/home`, and internal SATA/NVMe disks. |
+| **Desktop GUI + Terminal TUI** | Launch `androfus` on GNOME/KDE/XFCE or run `androfus --menu` over SSH or headless Linux. |
+| **AndroVault Ultra & LUKS2** | Proprietary `.avlt v2` cascade encryption (**ChaCha20-Poly1305 + AES-256-GCM + Scrypt + PBKDF2-SHA512**) unreadable outside Androfus, plus native LUKS2 support. |
+| **Automatic Localization** | **English (`en`)** by default across GUI, TUI, and CLI, with automatic **Spanish (`es`)** detection from Linux system locale or manual override via `--lang`. |
 
 > [!TIP]
 > **Looking for the Android USB-OTG app?** Download **Androfus on Google Play** → [**play.google.com/store/apps/details?id=com.eloygm.androfus**](https://play.google.com/store/apps/details?id=com.eloygm.androfus) or visit [**androfus.com**](https://androfus.com).
