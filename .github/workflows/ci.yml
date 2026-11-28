@@ -39,17 +39,19 @@ jobs:
         run: |
           chmod +x debian/rules
           dpkg-buildpackage -us -uc -b
-          ls -lh ../androfus_*.deb
+          mkdir -p dist-deb
+          cp ../androfus_*.deb dist-deb/
+          ls -lh dist-deb/androfus_*.deb
 
       - name: Validate .deb with Lintian
         run: |
-          lintian --allow-root --info --display-info ../androfus_*.deb > /tmp/lintian.log 2>&1 || true
+          lintian --allow-root --info --display-info dist-deb/androfus_*.deb > /tmp/lintian.log 2>&1 || true
           cat /tmp/lintian.log
           grep -E '^E:' /tmp/lintian.log | while IFS= read -r line; do echo "::error::${line}"; done || true
-          lintian --allow-root --fail-on error ../androfus_*.deb
+          lintian --allow-root --fail-on error dist-deb/androfus_*.deb
 
       - name: Upload built .deb artifact
         uses: actions/upload-artifact@v4
         with:
           name: androfus-deb
-          path: ../androfus_*.deb
+          path: dist-deb/androfus_*.deb
