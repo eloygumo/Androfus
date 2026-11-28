@@ -49,7 +49,7 @@ sudo apt install androfus
 ### Install from local `.deb`
 
 ```bash
-sudo apt install ./androfus_1.0.0-1_all.deb
+sudo apt install ./androfus_1.0.0_all.deb
 ```
 
 ---

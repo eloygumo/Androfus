@@ -23,7 +23,7 @@ echo "==> debhelper/dh-python no instalados en local; construyendo paquete .deb 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
-PKG_ROOT="${STAGE}/androfus_${VERSION}-1_all"
+PKG_ROOT="${STAGE}/androfus_${VERSION}_all"
 mkdir -p \
   "${PKG_ROOT}/DEBIAN" \
   "${PKG_ROOT}/usr/bin" \
@@ -72,7 +72,7 @@ INSTALLED_SIZE="$(du -sk "${PKG_ROOT}/usr" | awk '{print $1}')"
 
 cat <<EOF > "${PKG_ROOT}/DEBIAN/control"
 Package: androfus
-Version: ${VERSION}-1
+Version: ${VERSION}
 Section: utils
 Priority: optional
 Architecture: all
@@ -93,7 +93,7 @@ EOF
 # Maintainer scripts
 cp debian/postinst "${PKG_ROOT}/DEBIAN/postinst"
 
-DEB_FILE="${OUT_DIR}/androfus_${VERSION}-1_all.deb"
+DEB_FILE="${OUT_DIR}/androfus_${VERSION}_all.deb"
 find "$PKG_ROOT" -type d -exec chmod 0755 {} +
 find "$PKG_ROOT" -type f -exec chmod 0644 {} +
 chmod 0755 "${PKG_ROOT}/usr/bin/androfus" "${PKG_ROOT}/usr/libexec/androfus-helper" "${PKG_ROOT}/DEBIAN/postinst"

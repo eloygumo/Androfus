@@ -51,7 +51,7 @@ jobs:
           ls -lh dist-deb/
 
       - name: Check package with Lintian
-        run: lintian --fail-on error dist-deb/androfus_*.deb
+        run: lintian --allow-root --fail-on error dist-deb/androfus_*.deb
 
       - name: Upload dist-deb artifact
         uses: actions/upload-artifact@v4

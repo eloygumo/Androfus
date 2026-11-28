@@ -43,8 +43,8 @@ jobs:
 
       - name: Validate .deb with Lintian
         run: |
-          lintian --info --display-info ../androfus_*.deb || true
-          lintian --fail-on error ../androfus_*.deb
+          lintian --allow-root --info --display-info ../androfus_*.deb || true
+          lintian --allow-root --fail-on error ../androfus_*.deb
 
       - name: Upload built .deb artifact
         uses: actions/upload-artifact@v4

@@ -1,10 +1,10 @@
-androfus (1.0.0-1) trixie; urgency=medium
+androfus (1.0.0) trixie; urgency=medium
 
-  * Initial Linux release of Androfus (GTK4 / Libadwaita).
-  * Added ISO-to-USB flasher (Raw DD & Windows 10/11 UEFI/BIOS with WIM split and Win11 bypass).
-  * Added Androy MultiBoot studio with GRUB2 UEFI + Legacy BIOS and dynamic /isos/ discovery.
-  * Added Disk Lab (FAT32/exFAT/NTFS/ext4 formatter, SHA-256/512/MD5 checker, bad-sector scan, 1:1 IMG clone).
-  * Added Hardware Lab (Serial UART console and ADB/Fastboot panel).
-  * Added Polkit-isolated privileged helper with strict system-disk safety guards.
+  * Initial Linux release of Androfus (GTK4 / Libadwaita, 15-module USB Engineering Suite).
+  * Added ISO/IMG/RAW/compressed flasher, Multi-USB simultaneous flashing, Windows 10/11 split-WIM/bypass, Linux persistence & official distro downloader.
+  * Added MultiBoot studio with dual UEFI/BIOS GRUB2, Ventoy integration, categorized ISOs & per-distro persistence.
+  * Added GParted-style integrated partition manager, 12-filesystem formatter with secure wipe, SMART/fake-USB diagnostics, KDiskMark-style benchmarks, cloning/rescue & recovery carving.
+  * Added USB Inspector, live monitor, AndroVault Ultra (.avlt v2), LUKS2, USBGuard/ClamAV/GPG, Hex LBA tools, UART serial console, ADB/Fastboot/MTP/udev DevTools, 1-click reports & automatic EN/ES i18n.
+  * Added Polkit-isolated privileged helper (/usr/libexec/androfus-helper) with strict system-disk safety guards.
 
  -- eloygumo <174521841+eloygumo@users.noreply.github.com>  Sat, 28 Nov 2026 01:10:00 +0100
