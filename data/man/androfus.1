@@ -1,0 +1,32 @@
+.TH ANDROFUS 1 "November 2026" "androfus 1.0.0" "User Commands"
+.SH NAME
+androfus \- Bootable USB creator, MultiBoot studio, disk lab & UART/ADB toolkit
+.SH SYNOPSIS
+.B androfus
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B androfus
+is a free and open-source GTK4 / Libadwaita application for Linux that creates bootable USB drives from Linux and Windows 10/11 ISOs, initializes Androy MultiBoot USB drives using GRUB2 (UEFI & Legacy BIOS), formats and verifies removable drives, and provides Serial UART and ADB/Fastboot tools.
+.PP
+Privileged disk writes are performed via
+.BR pkexec (1)
+and
+.I /usr/libexec/androfus-helper
+with built-in protection that prevents modifying system disks.
+.SH OPTIONS
+.TP
+.B \-\-version
+Display the installed version of Androfus and exit.
+.TP
+.B \-\-list\-usb
+List detected removable USB block devices in tab-separated format.
+.TP
+.B \-\-inspect \fIISO\fR
+Inspect an ISO or IMG file and print JSON metadata (detected OS type, WIM size, recommended mode).
+.TP
+.B \-\-hash \fIFILE\fR
+Compute and print the SHA-256 checksum of \fIFILE\fR.
+.SH AUTHOR
+Written by eloygumo <https://github.com/eloygumo/Androfus>.
+.SH LICENSE
+GPL-3.0-or-later: GNU GPL version 3 or later.

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Androfus
+GenericName=Bootable USB & MultiBoot Studio
+GenericName[es]=Creador de USB Booteables y MultiBoot
+Comment=Create bootable Windows/Linux USB drives, MultiBoot ISOs, format disks & UART/ADB toolkit
+Comment[es]=Crea USB booteables Windows/Linux, MultiBoot Multi-ISO, formatea discos y consola UART/ADB
+Exec=androfus
+Icon=io.github.eloygumo.androfus
+Terminal=false
+Type=Application
+Categories=System;Utility;GTK;
+Keywords=usb;iso;multiboot;rufus;bootable;flash;format;uart;adb;fastboot;
+StartupNotify=true
+StartupWMClass=io.github.eloygumo.androfus

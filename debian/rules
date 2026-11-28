@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+
+export PYBUILD_NAME=androfus
+
+%:
+	dh $@ --buildsystem=pybuild
+
+override_dh_auto_install:
+	dh_auto_install
+	install -d debian/androfus/usr/libexec
+	if [ -f debian/androfus/usr/bin/androfus-helper ]; then \
+		mv debian/androfus/usr/bin/androfus-helper debian/androfus/usr/libexec/androfus-helper; \
+		chmod 0755 debian/androfus/usr/libexec/androfus-helper; \
+	fi
+
+override_dh_auto_test:
+	PYTHONPATH=src python3 -m unittest discover -s tests -v

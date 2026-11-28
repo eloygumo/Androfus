@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>eloygumo</vendor>
+  <vendor_url>https://github.com/eloygumo/Androfus</vendor_url>
+  <icon_name>io.github.eloygumo.androfus</icon_name>
+
+  <action id="io.github.eloygumo.androfus.disk-ops">
+    <description>Perform privileged USB disk operations with Androfus</description>
+    <description xml:lang="es">Realizar operaciones privilegiadas en unidades USB con Androfus</description>
+    <message>Authentication is required to write, partition, or format a removable USB drive</message>
+    <message xml:lang="es">Se requiere autenticación de administrador para grabar, particionar o formatear una unidad USB</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/androfus-helper</annotate>
+  </action>
+</policyconfig>

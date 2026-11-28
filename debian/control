@@ -1,0 +1,50 @@
+Source: androfus
+Section: utils
+Priority: optional
+Maintainer: eloygumo <174521841+eloygumo@users.noreply.github.com>
+Build-Depends:
+ debhelper-compat (= 13),
+ dh-sequence-python3,
+ pybuild-plugin-pyproject,
+ python3-all,
+ python3-setuptools
+Standards-Version: 4.7.0
+Homepage: https://github.com/eloygumo/Androfus
+Vcs-Browser: https://github.com/eloygumo/Androfus
+Vcs-Git: https://github.com/eloygumo/Androfus.git
+Rules-Requires-Root: no
+
+Package: androfus
+Architecture: all
+Depends:
+ ${python3:Depends},
+ ${misc:Depends},
+ python3-gi,
+ gir1.2-gtk-4.0,
+ gir1.2-adw-1,
+ parted,
+ dosfstools,
+ exfatprogs,
+ ntfs-3g,
+ e2fsprogs,
+ util-linux,
+ polkitd | policykit-1,
+ 7zip | p7zip-full
+Recommends:
+ wimtools,
+ grub-efi-amd64-bin,
+ grub-pc-bin,
+ grub2-common,
+ python3-serial,
+ adb,
+ fastboot
+Description: Bootable USB creator, MultiBoot studio, disk lab & UART/ADB toolkit
+ Androfus for Linux is a native GTK4 / Libadwaita application for creating
+ bootable USB drives from Linux and Windows 10/11 ISOs, initializing Androy
+ MultiBoot USB drives using GRUB2 (UEFI and Legacy BIOS), formatting and
+ checking removable drives (FAT32, exFAT, NTFS, ext4, SHA-256/512/MD5, bad
+ sector scanner, 1:1 IMG cloner), and working with Serial UART and
+ ADB/Fastboot hardware devices.
+ .
+ Privileged block device writes are isolated inside a Polkit helper
+ (/usr/libexec/androfus-helper) with built-in system-disk protection.

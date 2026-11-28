@@ -1,0 +1,84 @@
+/* Androfus — Obsidian Emerald GTK4 / Libadwaita Theme */
+
+@define-color accent_bg_color #10b981;
+@define-color accent_fg_color #02140d;
+@define-color accent_color #34d399;
+@define-color window_bg_color #000000;
+@define-color view_bg_color #0a0a0c;
+@define-color headerbar_bg_color #0d0d10;
+@define-color card_bg_color #1c1c1e;
+@define-color popover_bg_color #1c1c1e;
+@define-color dialog_bg_color #1c1c1e;
+
+window {
+  background-color: #000000;
+}
+
+headerbar {
+  background-color: #0d0d10;
+  border-bottom: 1px solid #2c2c2e;
+}
+
+.boxed-list {
+  background-color: #1c1c1e;
+  border: 1px solid #2c2c2e;
+  border-radius: 14px;
+}
+
+.androfus-card {
+  background-color: #1c1c1e;
+  border: 1px solid #2c2c2e;
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.androfus-badge {
+  background-color: rgba(16, 185, 129, 0.16);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.androfus-warn-badge {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.androfus-console {
+  background-color: #0c0c0e;
+  color: #d1fae5;
+  font-family: monospace;
+  font-size: 12px;
+  border: 1px solid #2c2c2e;
+  border-radius: 12px;
+  padding: 8px;
+}
+
+.androfus-console text {
+  background-color: #0c0c0e;
+  color: #d1fae5;
+}
+
+button.suggested-action {
+  background-color: #10b981;
+  color: #03150e;
+  font-weight: 700;
+  border-radius: 10px;
+}
+
+button.suggested-action:hover {
+  background-color: #34d399;
+}
+
+button.destructive-action {
+  border-radius: 10px;
+  font-weight: 700;
+}

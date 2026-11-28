@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.eloygumo.androfus</id>
+  <name>Androfus</name>
+  <summary>Bootable USB creator, Windows/Linux MultiBoot studio, disk lab &amp; UART/ADB toolkit</summary>
+  <metadata_license>FSFAP</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.eloygumo">
+    <name>eloygumo</name>
+  </developer>
+  <launchable type="desktop-id">io.github.eloygumo.androfus.desktop</launchable>
+  <url type="homepage">https://github.com/eloygumo/Androfus</url>
+  <url type="bugtracker">https://github.com/eloygumo/Androfus/issues</url>
+  <description>
+    <p>
+      Androfus for Linux is a native GTK4 and Libadwaita toolkit for creating bootable USB drives,
+      building MultiBoot GRUB2 UEFI+BIOS sticks, formatting and testing USB storage, and working with
+      Serial UART and ADB/Fastboot hardware devices.
+    </p>
+    <ul>
+      <li>Direct raw DD ISO writer for Debian, Ubuntu, Fedora, Arch, Kali, Tails, Clonezilla and rescue discs</li>
+      <li>Windows 10/11 bootable USB builder with automatic install.wim splitting and optional Win11 requirement bypass</li>
+      <li>Androy MultiBoot studio for hosting multiple ISOs on one USB drive</li>
+      <li>USB formatter (FAT32, exFAT, NTFS, ext4), SHA-256/512/MD5 verifier, bad-sector scanner and 1:1 IMG cloner</li>
+      <li>Interactive Serial UART console and ADB/Fastboot device panel</li>
+    </ul>
+  </description>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.0.0" date="2026-11-28">
+      <description>
+        <p>Initial public Linux release with GTK4/Libadwaita UI, Polkit privileged helper, and Debian APT packaging.</p>
+      </description>
+    </release>
+  </releases>
+</component>

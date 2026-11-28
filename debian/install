@@ -1,0 +1,4 @@
+data/io.github.eloygumo.androfus.desktop usr/share/applications
+data/io.github.eloygumo.androfus.metainfo.xml usr/share/metainfo
+data/io.github.eloygumo.androfus.policy usr/share/polkit-1/actions
+data/icons/io.github.eloygumo.androfus.svg usr/share/icons/hicolor/scalable/apps
