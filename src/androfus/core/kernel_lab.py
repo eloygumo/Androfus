@@ -131,7 +131,7 @@ def build_usb_tree() -> str:
         proc = subprocess.run([lsusb, "-t"], capture_output=True, text=True, env=env, timeout=10)
         if proc.returncode == 0 and proc.stdout.strip():
             return proc.stdout.strip()
-    lines = ["Árbol USB (sysfs):"]
+    lines = ["USB Tree (sysfs):"]
     for d in list_usb_descriptors():
         lines.append(f"  └─ {d.sys_name} [{d.vid_pid}] {d.manufacturer} {d.product} ({d.speed_mbps} Mbps, driver={d.driver})")
     return "\n".join(lines)
@@ -188,8 +188,8 @@ def read_recent_kernel_usb_logs(lines: int = 80) -> str:
             tail = filtered[-lines:] if filtered else proc.stdout.splitlines()[-lines:]
             return "\n".join(tail)
     return (
-        "No se pudieron leer logs del kernel sin privilegios (dmesg_restrict activo).\n"
-        "Usa el monitor udev en vivo o ejecuta: sudo dmesg -T | grep -i usb"
+        "Could not read kernel logs without privileges (dmesg_restrict active).\n"
+        "Use the live udev monitor or run: sudo dmesg -T | grep -i usb"
     )
 
 
@@ -228,15 +228,15 @@ def run_system_self_test() -> list[SelfTestCheck]:
     checks: list[SelfTestCheck] = []
 
     req_bins = [
-        ("lsblk", "Core", "Listado seguro de discos"),
-        ("parted", "Particiones", "Gestor GPT/MBR"),
-        ("sfdisk", "Particiones", "Tablas y backups de particiones"),
-        ("mkfs.fat", "Formateo", "FAT16/FAT32 (dosfstools)"),
-        ("mkfs.exfat", "Formateo", "exFAT (exfatprogs)"),
-        ("mkfs.ntfs", "Formateo", "NTFS (ntfs-3g)"),
-        ("mkfs.ext4", "Formateo", "ext2/ext3/ext4 (e2fsprogs)"),
-        ("pkexec", "Seguridad", "Elevación Polkit sin root en GUI"),
-        ("7z", "ISOs", "Inspector interno de archivos ISO"),
+        ("lsblk", "Core", "Safe USB drive discovery"),
+        ("parted", "Partitions", "GPT/MBR partition editor"),
+        ("sfdisk", "Partitions", "Partition tables & backups"),
+        ("mkfs.fat", "Format", "FAT16/FAT32 (dosfstools)"),
+        ("mkfs.exfat", "Format", "exFAT (exfatprogs)"),
+        ("mkfs.ntfs", "Format", "NTFS (ntfs-3g)"),
+        ("mkfs.ext4", "Format", "ext2/ext3/ext4 (e2fsprogs)"),
+        ("pkexec", "Security", "Polkit non-root elevation"),
+        ("7z", "ISOs", "ISO image content inspector"),
     ]
     for tool, cat, desc in req_bins:
         found = shutil.which(tool, path=env_path)
@@ -245,27 +245,27 @@ def run_system_self_test() -> list[SelfTestCheck]:
                 name=tool,
                 category=cat,
                 status="OK" if found else "MISSING_REQUIRED",
-                detail=found or f"Falta {desc}",
+                detail=found or f"Missing: {desc}",
                 fix_hint="" if found else f"sudo apt install {tool}",
             )
         )
 
     opt_bins = [
-        ("wimlib-imagex", "Windows 11", "Dividir install.wim > 4 GiB", "sudo apt install wimtools"),
-        ("grub-install", "MultiBoot", "Instalador GRUB2", "sudo apt install grub2-common"),
-        ("sgdisk", "Particiones", "Conversión GPT<->MBR y reparación GPT", "sudo apt install gdisk"),
-        ("mkfs.btrfs", "Formateo", "Btrfs (btrfs-progs)", "sudo apt install btrfs-progs"),
-        ("mkfs.xfs", "Formateo", "XFS (xfsprogs)", "sudo apt install xfsprogs"),
-        ("mkfs.f2fs", "Formateo", "F2FS flash (f2fs-tools)", "sudo apt install f2fs-tools"),
-        ("mkudffs", "Formateo", "UDF (udftools)", "sudo apt install udftools"),
-        ("smartctl", "Diagnóstico", "Salud SMART y temperatura USB", "sudo apt install smartmontools"),
-        ("cryptsetup", "Seguridad", "Volúmenes cifrados LUKS2", "sudo apt install cryptsetup"),
-        ("usbguard", "Seguridad", "Políticas USBGuard", "sudo apt install usbguard"),
-        ("clamscan", "Seguridad", "Antivirus ClamAV", "sudo apt install clamav"),
-        ("rsync", "Backups", "Copias incrementales rápidas", "sudo apt install rsync"),
-        ("zstd", "Imágenes", "Compresión rápida zstd", "sudo apt install zstd"),
-        ("lsusb", "Inspector", "Árbol y descriptores USB", "sudo apt install usbutils"),
-        ("gio", "Dev/MTP", "Acceso MTP GIO", "sudo apt install libglib2.0-bin"),
+        ("wimlib-imagex", "Windows 11", "Split install.wim > 4 GiB", "sudo apt install wimtools"),
+        ("grub-install", "MultiBoot", "GRUB2 bootloader installer", "sudo apt install grub2-common"),
+        ("sgdisk", "Partitions", "GPT<->MBR conversion & GPT repair", "sudo apt install gdisk"),
+        ("mkfs.btrfs", "Format", "Btrfs (btrfs-progs)", "sudo apt install btrfs-progs"),
+        ("mkfs.xfs", "Format", "XFS (xfsprogs)", "sudo apt install xfsprogs"),
+        ("mkfs.f2fs", "Format", "F2FS flash (f2fs-tools)", "sudo apt install f2fs-tools"),
+        ("mkudffs", "Format", "UDF (udftools)", "sudo apt install udftools"),
+        ("smartctl", "Diagnostics", "SMART health & USB temperature", "sudo apt install smartmontools"),
+        ("cryptsetup", "Security", "LUKS2 encrypted volumes", "sudo apt install cryptsetup"),
+        ("usbguard", "Security", "USBGuard device policy", "sudo apt install usbguard"),
+        ("clamscan", "Security", "ClamAV antivirus scanner", "sudo apt install clamav"),
+        ("rsync", "Backups", "Fast incremental backups", "sudo apt install rsync"),
+        ("zstd", "Images", "Fast zstd compression", "sudo apt install zstd"),
+        ("lsusb", "Inspector", "USB hub tree & descriptors", "sudo apt install usbutils"),
+        ("gio", "Dev/MTP", "GIO MTP device transfer", "sudo apt install libglib2.0-bin"),
     ]
     for tool, cat, desc, fix in opt_bins:
         found = shutil.which(tool, path=env_path)
@@ -285,7 +285,7 @@ def run_system_self_test() -> list[SelfTestCheck]:
                 name=label,
                 category="DevTools",
                 status="OK" if tool else "MISSING_OPTIONAL",
-                detail=tool or f"{label} no encontrado",
+                detail=tool or f"{label} not found",
                 fix_hint="" if tool else f"sudo apt install {label}",
             )
         )
@@ -301,7 +301,7 @@ def run_system_self_test() -> list[SelfTestCheck]:
                 name=f"python3-{mod_name}",
                 category="Python",
                 status="OK" if ok else "MISSING_OPTIONAL",
-                detail="Instalado" if ok else "Fallback nativo activo",
+                detail="Installed" if ok else "Native fallback active",
                 fix_hint="" if ok else f"sudo apt install {pkg}",
             )
         )
@@ -314,10 +314,10 @@ def run_system_self_test() -> list[SelfTestCheck]:
         in_dialout = True
     checks.append(
         SelfTestCheck(
-            name="grupo dialout (UART)",
-            category="Permisos",
+            name="dialout group (UART)",
+            category="Permissions",
             status="OK" if in_dialout else "MISSING_OPTIONAL",
-            detail=f"Usuario '{user}' en dialout" if in_dialout else f"'{user}' no está en dialout",
+            detail=f"User '{user}' in dialout" if in_dialout else f"'{user}' is not in dialout",
             fix_hint="" if in_dialout else f"sudo usermod -aG dialout {user}",
         )
     )

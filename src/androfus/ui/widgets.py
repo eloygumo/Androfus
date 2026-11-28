@@ -11,25 +11,26 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from androfus.core.disks import BlockDevice, list_usb_disks  # noqa: E402
+from androfus.core.i18n import tr as _  # noqa: E402
 
 
 class UsbSelectorGroup(Adw.PreferencesGroup):
     """Reusable USB device picker row with live refresh and safety status."""
 
-    def __init__(self, title: str = "Unidad USB destino") -> None:
-        super().__init__(title=title)
+    def __init__(self, title: str | None = None) -> None:
+        super().__init__(title=title or _("Target USB Drive"))
         self._devices: list[BlockDevice] = []
         self._model = Gtk.StringList.new([])
 
         self.combo_row = Adw.ComboRow(
-            title="Memoria USB extraíble",
-            subtitle="Solo se muestran unidades USB/MMC para proteger tus discos del sistema",
+            title=_("Removable USB drive"),
+            subtitle=_("Only removable USB/MMC drives are shown to protect internal OS disks"),
             model=self._model,
         )
 
         refresh_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
         refresh_btn.set_valign(Gtk.Align.CENTER)
-        refresh_btn.set_tooltip_text("Actualizar unidades USB")
+        refresh_btn.set_tooltip_text(_("Refresh USB drives"))
         refresh_btn.add_css_class("flat")
         refresh_btn.connect("clicked", lambda *_: self.refresh())
         self.combo_row.add_suffix(refresh_btn)
@@ -45,7 +46,7 @@ class UsbSelectorGroup(Adw.PreferencesGroup):
 
         self._model.splice(0, self._model.get_n_items(), [])
         if not self._devices:
-            self._model.append("Sin unidades USB detectadas — conecta un pendrive y pulsa actualizar")
+            self._model.append(_("No USB drives detected — plug in a drive and click refresh"))
             self.combo_row.set_selected(0)
         else:
             for dev in self._devices:
@@ -65,12 +66,12 @@ class UsbSelectorGroup(Adw.PreferencesGroup):
 class ConsoleProgressBox(Gtk.Box):
     """Progress bar + scrollable monospace log box with thread-safe update helpers."""
 
-    def __init__(self, title: str = "Registro de actividad") -> None:
+    def __init__(self, title: str | None = None) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.add_css_class("androfus-card")
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.status_label = Gtk.Label(label=title, xalign=0.0, hexpand=True)
+        self.status_label = Gtk.Label(label=title or _("Activity Log"), xalign=0.0, hexpand=True)
         self.status_label.add_css_class("heading")
         self.speed_label = Gtk.Label(label="", xalign=1.0)
         self.speed_label.add_css_class("dim-label")
@@ -80,7 +81,7 @@ class ConsoleProgressBox(Gtk.Box):
 
         self.progress_bar = Gtk.ProgressBar(show_text=True)
         self.progress_bar.set_fraction(0.0)
-        self.progress_bar.set_text("Listo")
+        self.progress_bar.set_text(_("Ready"))
         self.append(self.progress_bar)
 
         scrolled = Gtk.ScrolledWindow(min_content_height=130, vexpand=False)
@@ -98,7 +99,7 @@ class ConsoleProgressBox(Gtk.Box):
     def _clear_ui(self) -> bool:
         self._buffer.set_text("")
         self.progress_bar.set_fraction(0.0)
-        self.progress_bar.set_text("Iniciando...")
+        self.progress_bar.set_text(_("Starting..."))
         self.speed_label.set_text("")
         return False
 
@@ -134,7 +135,7 @@ def confirm_destructive_action(
     """Show a Libadwaita confirmation dialog before erasing a USB drive."""
     if hasattr(Adw, "AlertDialog"):
         dialog = Adw.AlertDialog(heading=title, body=body)
-        dialog.add_response("cancel", "Cancelar")
+        dialog.add_response("cancel", _("Cancel"))
         dialog.add_response("confirm", confirm_label)
         dialog.set_response_appearance("confirm", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
@@ -148,7 +149,7 @@ def confirm_destructive_action(
         dialog.present(parent)
     else:
         dialog = Adw.MessageDialog(transient_for=parent, heading=title, body=body)
-        dialog.add_response("cancel", "Cancelar")
+        dialog.add_response("cancel", _("Cancel"))
         dialog.add_response("confirm", confirm_label)
         dialog.set_response_appearance("confirm", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")

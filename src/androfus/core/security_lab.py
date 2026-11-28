@@ -69,7 +69,7 @@ def authorize_vid_pid(vid_pid: str, note: str = "") -> dict[str, dict[str, str]]
     key = vid_pid.strip().lower()
     pol = load_usb_policy()
     pol["blocked"].pop(key, None)
-    pol["authorized"][key] = note or "Autorizado por usuario"
+    pol["authorized"][key] = note or "Authorized by user"
     save_usb_policy(pol)
     return pol
 
@@ -78,7 +78,7 @@ def block_vid_pid(vid_pid: str, note: str = "") -> dict[str, dict[str, str]]:
     key = vid_pid.strip().lower()
     pol = load_usb_policy()
     pol["authorized"].pop(key, None)
-    pol["blocked"][key] = note or "Bloqueado por usuario"
+    pol["blocked"][key] = note or "Blocked by user"
     save_usb_policy(pol)
     return pol
 
@@ -108,7 +108,7 @@ def evaluate_connected_usb_policy() -> list[dict[str, str]]:
 def list_usbguard_devices() -> tuple[bool, str]:
     ug = shutil.which("usbguard", path=system_env()["PATH"])
     if not ug:
-        return False, "USBGuard no instalado (sudo apt install usbguard). Se usa la política local de Androfus."
+        return False, "USBGuard not installed (sudo apt install usbguard). Using Androfus local policy."
     proc = subprocess.run([ug, "list-devices"], capture_output=True, text=True, env=system_env(), timeout=10)
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()
 
@@ -116,7 +116,7 @@ def list_usbguard_devices() -> tuple[bool, str]:
 def usbguard_set_policy(dev_id: str, action: str = "allow") -> tuple[bool, str]:
     ug = shutil.which("usbguard", path=system_env()["PATH"])
     if not ug:
-        return False, "USBGuard no instalado."
+        return False, "USBGuard not installed."
     cmd_act = "allow-device" if action == "allow" else "block-device"
     proc = subprocess.run([ug, cmd_act, dev_id], capture_output=True, text=True, env=system_env(), timeout=10)
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()
@@ -125,7 +125,7 @@ def usbguard_set_policy(dev_id: str, action: str = "allow") -> tuple[bool, str]:
 def scan_with_clamav(target_path: str) -> tuple[bool, str]:
     clam = shutil.which("clamscan", path=system_env()["PATH"])
     if not clam:
-        return False, "ClamAV no instalado (sudo apt install clamav). Usa el escáner heurístico integrado."
+        return False, "ClamAV not installed (sudo apt install clamav). Use the built-in heuristic scanner."
     proc = subprocess.run([clam, "-r", "--infected", "--no-summary", target_path], capture_output=True, text=True, env=system_env(), timeout=120)
     out = (proc.stdout + proc.stderr).strip() or "ClamAV: 0 amenazas detectadas."
     return proc.returncode == 0, out
@@ -134,9 +134,9 @@ def scan_with_clamav(target_path: str) -> tuple[bool, str]:
 def verify_image_gpg_signature(image_path: str, sig_path: str) -> tuple[bool, str]:
     gpg = shutil.which("gpg", path=system_env()["PATH"])
     if not gpg:
-        return False, "gpg no encontrado."
+        return False, "gpg not found."
     if not os.path.isfile(image_path) or not os.path.isfile(sig_path):
-        return False, "Archivo de imagen o firma (.sig/.asc) no encontrado."
+        return False, "Image or signature (.sig/.asc) file not found."
     proc = subprocess.run([gpg, "--verify", sig_path, image_path], capture_output=True, text=True, env=system_env(), timeout=30)
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()
 
@@ -144,7 +144,7 @@ def verify_image_gpg_signature(image_path: str, sig_path: str) -> tuple[bool, st
 # ---- Autorun Vaccine, Malware Triage & BadUSB ----
 def check_autorun_vaccine(mountpoint: str) -> str:
     if not os.path.isdir(mountpoint):
-        raise FileNotFoundError(f"Punto de montaje no válido: {mountpoint}")
+        raise FileNotFoundError(f"Invalid mountpoint: {mountpoint}")
     for entry in os.listdir(mountpoint):
         if entry.lower() == "autorun.inf":
             full = os.path.join(mountpoint, entry)
@@ -172,7 +172,7 @@ def apply_autorun_vaccine(mountpoint: str) -> dict[str, str]:
 
 def scan_usb_malware(mountpoint: str) -> list[MalwareFinding]:
     if not os.path.isdir(mountpoint):
-        raise FileNotFoundError(f"Punto de montaje no válido: {mountpoint}")
+        raise FileNotFoundError(f"Invalid mountpoint: {mountpoint}")
     findings: list[MalwareFinding] = []
     for root, dirs, files in os.walk(mountpoint):
         if ".androfus_quarantine" in dirs:
@@ -185,13 +185,13 @@ def scan_usb_malware(mountpoint: str) -> list[MalwareFinding]:
             except OSError:
                 sz = 0
             if low == "autorun.inf" and not os.path.basename(root).lower() == "autorun.inf":
-                findings.append(MalwareFinding(full, "Archivo autorun.inf sospechoso en el USB", "HIGH", sz))
+                findings.append(MalwareFinding(full, "Suspicious autorun.inf file on USB drive", "HIGH", sz))
             elif any(low.endswith(ext) for ext in SUSPICIOUS_DOUBLE_EXT):
-                findings.append(MalwareFinding(full, "Doble extensión engañosa (.ext.exe/.scr)", "HIGH", sz))
+                findings.append(MalwareFinding(full, "Misleading double extension (.ext.exe/.scr)", "HIGH", sz))
             elif low.endswith(SUSPICIOUS_SCRIPTS):
-                findings.append(MalwareFinding(full, f"Script potencialmente peligroso ({os.path.splitext(low)[1]})", "MEDIUM", sz))
+                findings.append(MalwareFinding(full, f"Potentially dangerous script ({os.path.splitext(low)[1]})", "MEDIUM", sz))
             elif low.endswith(".lnk") and root == mountpoint:
-                findings.append(MalwareFinding(full, "Acceso directo (.lnk) sospechoso en la raíz", "MEDIUM", sz))
+                findings.append(MalwareFinding(full, "Suspicious root-level shortcut (.lnk)", "MEDIUM", sz))
     return findings
 
 
@@ -297,7 +297,7 @@ class BadUsbMonitor:
                 for dev in list_usb_hid_devices():
                     if dev.sys_name not in known:
                         known.add(dev.sys_name)
-                        self.on_event(f"[ALERTA HID] Nuevo dispositivo conectado: {dev.product} ({dev.vid_pid}) [{dev.interface_info}]")
+                        self.on_event(f"[HID ALERT] New USB HID device attached: {dev.product} ({dev.vid_pid}) [{dev.interface_info}]")
             if stripped.startswith("UDEV"):
                 self.on_event(stripped)
 

@@ -110,7 +110,7 @@ def list_android_devices() -> tuple[list[AndroidDevice], dict[str, str | None]]:
 def run_adb_command(serial: str | None, args: list[str], timeout: int = 30) -> tuple[int, str]:
     adb = find_tool("adb")
     if not adb:
-        return 127, "No se encontró 'adb'. Instálalo con: sudo apt install adb"
+        return 127, "'adb' not found. Install with: sudo apt install adb"
     cmd = [adb]
     if serial:
         cmd.extend(["-s", serial])
@@ -140,30 +140,30 @@ def extract_apk(serial: str | None, package_name: str, output_dir: str) -> tuple
     """Extract base.apk for `package_name` into `output_dir/<package_name>.apk`."""
     clean_pkg = package_name.strip()
     if not clean_pkg:
-        return False, "Nombre de paquete vacío."
+        return False, "Empty package name."
     code, out = run_adb_command(serial, ["shell", "pm", "path", clean_pkg], timeout=15)
     if code != 0 or "package:" not in out:
-        return False, out or f"No se encontró la ruta del paquete {clean_pkg}"
+        return False, out or f"Package path not found for {clean_pkg}"
 
     apk_remote = next(
         (ln.replace("package:", "", 1).strip() for ln in out.splitlines() if ln.strip().startswith("package:")),
         "",
     )
     if not apk_remote:
-        return False, "Ruta APK inválida en dispositivo."
+        return False, "Invalid APK path on device."
 
     os.makedirs(output_dir, exist_ok=True)
     dst_apk = os.path.join(output_dir, f"{clean_pkg}.apk")
     p_code, p_out = run_adb_command(serial, ["pull", apk_remote, dst_apk], timeout=120)
     if p_code != 0:
         return False, p_out
-    return True, f"APK extraído en: {dst_apk}"
+    return True, f"APK extracted to: {dst_apk}"
 
 
 def run_fastboot_command(serial: str | None, args: list[str], timeout: int = 60) -> tuple[int, str]:
     fastboot = find_tool("fastboot")
     if not fastboot:
-        return 127, "No se encontró 'fastboot'. Instálalo con: sudo apt install fastboot"
+        return 127, "'fastboot' not found. Install with: sudo apt install fastboot"
     cmd = [fastboot]
     if serial:
         cmd.extend(["-s", serial])
@@ -171,43 +171,3 @@ def run_fastboot_command(serial: str | None, args: list[str], timeout: int = 60)
     proc = subprocess.run(cmd, capture_output=True, text=True, env=system_env(), timeout=timeout)
     out = (proc.stdout or "") + (("\n" + proc.stderr) if proc.stderr else "")
     return proc.returncode, out.strip()
-
-
-def list_installed_packages(serial: str | None, third_party_only: bool = True) -> tuple[list[str], str]:
-    """List Android package names via `adb shell pm list packages`."""
-    args = ["shell", "pm", "list", "packages"]
-    if third_party_only:
-        args.append("-3")
-    code, out = run_adb_command(serial, args, timeout=20)
-    if code != 0:
-        return [], out
-    pkgs = sorted(
-        line.replace("package:", "", 1).strip()
-        for line in out.splitlines()
-        if line.strip().startswith("package:")
-    )
-    return pkgs, ""
-
-
-def extract_apk(serial: str | None, package_name: str, output_dir: str) -> tuple[bool, str]:
-    """Extract base.apk for `package_name` into `output_dir/<package_name>.apk`."""
-    clean_pkg = package_name.strip()
-    if not clean_pkg:
-        return False, "Nombre de paquete vacío."
-    code, out = run_adb_command(serial, ["shell", "pm", "path", clean_pkg], timeout=15)
-    if code != 0 or "package:" not in out:
-        return False, out or f"No se encontró la ruta del paquete {clean_pkg}"
-
-    apk_remote = next(
-        (ln.replace("package:", "", 1).strip() for ln in out.splitlines() if ln.strip().startswith("package:")),
-        "",
-    )
-    if not apk_remote:
-        return False, "Ruta APK inválida en dispositivo."
-
-    os.makedirs(output_dir, exist_ok=True)
-    dst_apk = os.path.join(output_dir, f"{clean_pkg}.apk")
-    p_code, p_out = run_adb_command(serial, ["pull", apk_remote, dst_apk], timeout=120)
-    if p_code != 0:
-        return False, p_out
-    return True, f"APK extraído en: {dst_apk}"

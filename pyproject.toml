@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "androfus"
 version = "1.0.0"
-description = "Open-source bootable USB creator, Windows/Linux MultiBoot studio, disk lab & UART/ADB toolkit for Linux."
+description = "15-module open-source Linux USB Engineering Suite: Multi-USB Flasher, GRUB2/Ventoy MultiBoot, GParted-style Partitioner, 12-FS Format, SMART, Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & DevTools."
 readme = "README.md"
 license = {text = "GPL-3.0-or-later"}
 requires-python = ">=3.10"
@@ -41,4 +41,4 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-androfus = ["ui/*.css"]
+androfus = ["ui/*.css", "core/locales/*.json"]

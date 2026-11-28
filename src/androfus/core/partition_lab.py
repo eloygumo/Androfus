@@ -165,16 +165,16 @@ def inspect_disk_partitions(device_path: str) -> DiskPartitionTableReport:
         device=dev,
         table_type=table_type,
         segments=tuple(segments),
-        raw_summary="\n".join(summary_lines) if summary_lines else "Sin particiones detectadas.",
+        raw_summary="\n".join(summary_lines) if summary_lines else "No partitions detected.",
     )
 
 
 def validate_partition_fs(part_path: str) -> tuple[bool, str]:
     """Run read-only filesystem metadata checks via blkid/fsck -N."""
     if not part_path.startswith("/dev/"):
-        return False, f"Ruta de partición inválida: {part_path}"
+        return False, f"Invalid partition path: {part_path}"
     blkid = subprocess.run(["blkid", part_path], capture_output=True, text=True, env=system_env())
-    info = blkid.stdout.strip() or blkid.stderr.strip() or "Sin metadatos blkid"
+    info = blkid.stdout.strip() or blkid.stderr.strip() or "No blkid metadata"
     fsck = subprocess.run(["fsck", "-N", part_path], capture_output=True, text=True, env=system_env())
     detail = "\n".join(x for x in (info, fsck.stdout.strip()) if x)
     return blkid.returncode == 0, detail
@@ -224,7 +224,7 @@ def add_partition(
 
 def delete_partition(device_path: str, number: int, dry_run: bool = False) -> dict[str, object]:
     if number < 1 or number > 128:
-        raise ValueError("Número de partición inválido.")
+        raise ValueError("Invalid partition number.")
     if dry_run:
         return {"dry_run": True, "device": device_path, "deleted": number}
     validate_target_device(device_path)
@@ -236,7 +236,7 @@ def delete_partition(device_path: str, number: int, dry_run: bool = False) -> di
 
 def resize_partition(device_path: str, number: int, new_end: str, dry_run: bool = False) -> dict[str, object]:
     if number < 1 or number > 128:
-        raise ValueError("Número de partición inválido.")
+        raise ValueError("Invalid partition number.")
     if dry_run:
         return {"dry_run": True, "device": device_path, "number": number, "new_end": new_end}
     validate_target_device(device_path)
@@ -274,7 +274,7 @@ def set_partition_label(device_path: str, number: int, new_label: str, dry_run: 
     elif fstype == "xfs":
         subprocess.run(["xfs_admin", "-L", new_label[:12], part_dev], check=True, env=system_env())
     else:
-        raise ValueError(f"Cambio de etiqueta no soportado para FS '{fstype or 'desconocido'}'.")
+        raise ValueError(f"Label change not supported for FS '{fstype or 'unknown'}'.")
     return {"dry_run": False, "partition": part_dev, "label": new_label, "fstype": fstype}
 
 
@@ -292,7 +292,7 @@ def set_partition_uuid(device_path: str, number: int, new_uuid: str = "", dry_ru
     elif fstype == "xfs":
         subprocess.run(["xfs_admin", "-U", target_uuid, part_dev], check=True, env=system_env())
     else:
-        raise ValueError(f"Cambio de UUID soportado en ext2/ext3/ext4/xfs (actual: '{fstype or 'desconocido'}').")
+        raise ValueError(f"UUID change is supported for ext2/ext3/ext4/xfs (current: '{fstype or 'unknown'}').")
     return {"dry_run": False, "partition": part_dev, "uuid": target_uuid}
 
 
@@ -300,7 +300,7 @@ def set_partition_flag(device_path: str, number: int, flag: str, state: bool = T
     allowed = {"boot", "esp", "lba", "hidden", "msftdata", "swap", "bios_grub"}
     fl = flag.lower().strip()
     if fl not in allowed:
-        raise ValueError(f"Flag inválido: {flag}")
+        raise ValueError(f"Invalid flag: {flag}")
     if dry_run:
         return {"dry_run": True, "device": device_path, "number": number, "flag": fl, "state": state}
     validate_target_device(device_path)
@@ -311,19 +311,19 @@ def set_partition_flag(device_path: str, number: int, flag: str, state: bool = T
 def convert_partition_table(device_path: str, target_scheme: str = "gpt", dry_run: bool = False) -> dict[str, object]:
     sch = target_scheme.lower().strip()
     if sch not in {"gpt", "mbr"}:
-        raise ValueError("El destino debe ser 'gpt' o 'mbr'.")
+        raise ValueError("Target must be 'gpt' or 'mbr'.")
     if dry_run:
         return {"dry_run": True, "device": device_path, "target_scheme": sch}
     dev = validate_target_device(device_path)
     unmount_device_partitions(device_path)
     sgdisk = shutil.which("sgdisk", path=system_env()["PATH"])
     if not sgdisk:
-        raise FileNotFoundError("Instala 'gdisk' (sgdisk) para convertir tablas GPT <-> MBR sin pérdida: sudo apt install gdisk")
+        raise FileNotFoundError("Install 'gdisk' (sgdisk) to convert GPT <-> MBR tables safely: sudo apt install gdisk")
     if sch == "gpt":
         subprocess.run([sgdisk, "-g", device_path], check=True, env=system_env())
     else:
         if len(dev.partitions) > 4:
-            raise ValueError("No es viable convertir a MBR con más de 4 particiones primarias.")
+            raise ValueError("Cannot convert to MBR with more than 4 primary partitions.")
         nums = ":".join(str(i + 1) for i in range(len(dev.partitions)))
         subprocess.run([sgdisk, f"-m={nums}", device_path], check=True, env=system_env())
     subprocess.run(["udevadm", "settle"], check=False, env=system_env())
@@ -341,7 +341,7 @@ def copy_partition_block(
     """Block-copy a USB partition onto another USB partition."""
     if dry_run:
         if progress_cb:
-            progress_cb(100.0, f"[DRY-RUN] Copia de partición {src_device}#{src_num} -> {dst_device}#{dst_num}", 0.0)
+            progress_cb(100.0, f"[DRY-RUN] Partition copy {src_device}#{src_num} -> {dst_device}#{dst_num}", 0.0)
         return {"dry_run": True, "src": f"{src_device}#{src_num}", "dst": f"{dst_device}#{dst_num}"}
     s_dev = validate_target_device(src_device)
     d_dev = validate_target_device(dst_device)
@@ -350,7 +350,7 @@ def copy_partition_block(
     s_part = s_dev.partitions[src_num - 1]
     d_part = d_dev.partitions[dst_num - 1]
     if d_part.size_bytes < s_part.size_bytes:
-        raise ValueError("La partición destino es más pequeña que la de origen.")
+        raise ValueError("Destination partition is smaller than source partition.")
     copied = 0
     chunk = 4 * 1024 * 1024
     with open(s_part.path, "rb", buffering=0) as src, open(d_part.path, "wb", buffering=0) as dst:
@@ -361,7 +361,7 @@ def copy_partition_block(
             dst.write(buf)
             copied += len(buf)
             if progress_cb:
-                progress_cb((copied / s_part.size_bytes) * 100.0, f"Copiando partición ({copied // (1024*1024)} MiB)", 0.0)
+                progress_cb((copied / s_part.size_bytes) * 100.0, f"Copying partition ({copied // (1024*1024)} MiB)", 0.0)
         dst.flush()
         os.fsync(dst.fileno())
     return {"dry_run": False, "bytes_copied": copied, "src": s_part.path, "dst": d_part.path}

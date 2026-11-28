@@ -21,7 +21,7 @@ def is_luks_available() -> bool:
 def luks_status(part_path: str) -> dict[str, object]:
     cset = shutil.which("cryptsetup", path=system_env()["PATH"])
     if not cset:
-        return {"available": False, "is_luks": False, "detail": "cryptsetup no instalado (sudo apt install cryptsetup)"}
+        return {"available": False, "is_luks": False, "detail": "cryptsetup not installed (sudo apt install cryptsetup)"}
     is_luks = subprocess.run([cset, "isLuks", part_path], env=system_env()).returncode == 0
     dump = ""
     if is_luks:
@@ -39,13 +39,13 @@ def luks_format_partition(
 ) -> dict[str, object]:
     """Encrypt a USB partition with LUKS2 (AES-XTS-512 + Argon2id) and format inner FS."""
     if not passphrase:
-        raise ValueError("La contraseña LUKS no puede estar vacía.")
+        raise ValueError("LUKS passphrase cannot be empty.")
     if dry_run:
         return {"dry_run": True, "device": device_path, "part": part_num, "fs": fs, "label": label}
 
     cset = shutil.which("cryptsetup", path=system_env()["PATH"])
     if not cset:
-        raise FileNotFoundError("Instala 'cryptsetup' para cifrado LUKS2: sudo apt install cryptsetup")
+        raise FileNotFoundError("Install 'cryptsetup' for LUKS2 encryption: sudo apt install cryptsetup")
 
     validate_target_device(device_path)
     unmount_device_partitions(device_path)
@@ -88,7 +88,7 @@ def luks_open_partition(
         return {"dry_run": True, "mapper": f"/dev/mapper/{clean_map}"}
     cset = shutil.which("cryptsetup", path=system_env()["PATH"])
     if not cset:
-        raise FileNotFoundError("Falta cryptsetup.")
+        raise FileNotFoundError("Missing cryptsetup.")
     validate_target_device(device_path)
     part_dev = partition_path(device_path, part_num)
     subprocess.run([cset, "open", part_dev, clean_map, "-"], input=passphrase, text=True, check=True, env=system_env())
@@ -101,6 +101,6 @@ def luks_close_volume(mapper_name: str, dry_run: bool = False) -> dict[str, obje
         return {"dry_run": True, "closed": clean_map}
     cset = shutil.which("cryptsetup", path=system_env()["PATH"])
     if not cset:
-        raise FileNotFoundError("Falta cryptsetup.")
+        raise FileNotFoundError("Missing cryptsetup.")
     subprocess.run([cset, "close", clean_map], check=True, env=system_env())
     return {"dry_run": False, "closed": clean_map}

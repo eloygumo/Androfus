@@ -16,11 +16,12 @@ from androfus.core.benchmark_lab import (  # noqa: E402
     load_benchmark_history,
     run_full_benchmark_suite,
 )
+from androfus.core.i18n import tr as _  # noqa: E402
 from androfus.ui.widgets import ConsoleProgressBox  # noqa: E402
 
 
 class BenchmarkView(Gtk.ScrolledWindow):
-    """Pruebas de rendimiento tipo CrystalDiskMark/KDiskMark con gráfico Cairo e historial."""
+    """CrystalDiskMark/KDiskMark-style benchmark suite with Cairo chart & history."""
 
     def __init__(self, get_window) -> None:
         super().__init__(vexpand=True, hexpand=True)
@@ -33,29 +34,29 @@ class BenchmarkView(Gtk.ScrolledWindow):
         clamp.set_child(root)
         self.set_child(clamp)
 
-        grp = Adw.PreferencesGroup(title="Suite de Benchmarks (Seq, 4K Aleatorio, IOPS, Latencia y Sostenida)")
-        self.dir_row = Adw.ActionRow(title="USB montado / carpeta objetivo", subtitle="Ninguna seleccionada")
-        pick_btn = Gtk.Button(label="Elegir carpeta…")
+        grp = Adw.PreferencesGroup(title=_("Benchmark Suite (Seq, Random 4K, IOPS, Latency & Sustained)"))
+        self.dir_row = Adw.ActionRow(title=_("Mounted USB / target folder"), subtitle=_("None selected"))
+        pick_btn = Gtk.Button(label=_("Choose Folder…"))
         pick_btn.set_valign(Gtk.Align.CENTER)
         pick_btn.connect("clicked", self._on_pick)
         self.dir_row.add_suffix(pick_btn)
         grp.add(self.dir_row)
 
-        self.lbl_row = Adw.EntryRow(title="Etiqueta del dispositivo para historial")
+        self.lbl_row = Adw.EntryRow(title=_("Device label for history"))
         self.lbl_row.set_text("USB 3.2 Flash")
         grp.add(self.lbl_row)
 
-        self.size_row = Adw.ComboRow(title="Tamaño de prueba", model=Gtk.StringList.new(["16 MiB", "32 MiB", "64 MiB", "128 MiB"]))
+        self.size_row = Adw.ComboRow(title=_("Test size"), model=Gtk.StringList.new(["16 MiB", "32 MiB", "64 MiB", "128 MiB"]))
         self.size_row.set_selected(1)
         grp.add(self.size_row)
 
-        act = Adw.ActionRow(title="Ejecutar y comparar")
+        act = Adw.ActionRow(title=_("Run and compare"))
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         box.set_valign(Gtk.Align.CENTER)
-        b_run = Gtk.Button(label="Iniciar Benchmark Completo")
+        b_run = Gtk.Button(label=_("Start Full Benchmark"))
         b_run.add_css_class("suggested-action")
         b_run.connect("clicked", self._on_run)
-        b_hist = Gtk.Button(label="Historial / Comparar")
+        b_hist = Gtk.Button(label=_("History / Compare"))
         b_hist.connect("clicked", self._on_history_compare)
         box.append(b_run)
         box.append(b_hist)
@@ -66,7 +67,7 @@ class BenchmarkView(Gtk.ScrolledWindow):
         # Cairo Chart Card
         chart_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         chart_card.add_css_class("androfus-card")
-        chart_lbl = Gtk.Label(label="Gráfico de rendimiento y curva sostenida", xalign=0.0)
+        chart_lbl = Gtk.Label(label=_("Performance Graph & Sustained Speed Curve"), xalign=0.0)
         chart_lbl.add_css_class("heading")
         chart_card.append(chart_lbl)
         self.chart = Gtk.DrawingArea(content_height=180)
@@ -74,11 +75,11 @@ class BenchmarkView(Gtk.ScrolledWindow):
         chart_card.append(self.chart)
         root.append(chart_card)
 
-        self.console = ConsoleProgressBox(title="Resultados e historial de benchmarks")
+        self.console = ConsoleProgressBox(title=_("Benchmark Results & History"))
         root.append(self.console)
 
     def _on_pick(self, *_args) -> None:
-        dlg = Gtk.FileDialog(title="Elegir punto de montaje para benchmark")
+        dlg = Gtk.FileDialog(title=_("Choose Mountpoint for Benchmark"))
         dlg.select_folder(self._get_window(), None, self._finish_pick)
 
     def _finish_pick(self, dlg: Gtk.FileDialog, res: Gio.AsyncResult) -> None:
@@ -100,10 +101,9 @@ class BenchmarkView(Gtk.ScrolledWindow):
         if self._last is None:
             cr.set_source_rgb(0.55, 0.60, 0.65)
             cr.move_to(16, height / 2)
-            cr.show_text("Ejecuta un benchmark para visualizar las barras Seq/4K y la curva sostenida.")
+            cr.show_text(_("Run a benchmark to visualize Seq/4K bars and sustained throughput curve."))
             return
 
-        # Left half: 4 horizontal bars (Seq Read, Seq Write, 4K Read, 4K Write)
         half_w = max(120, width // 2)
         bars = [
             ("Seq Read", self._last.seq_read_mb_s, (0.12, 0.62, 0.42)),
@@ -129,7 +129,6 @@ class BenchmarkView(Gtk.ScrolledWindow):
             cr.move_to(96 + bar_area_w, y + 14)
             cr.show_text(f"{val:.1f}")
 
-        # Right half: sustained speed polyline curve
         samples = self._last.sustained_samples
         if len(samples) >= 2:
             rx0 = half_w + 16
@@ -137,7 +136,7 @@ class BenchmarkView(Gtk.ScrolledWindow):
             rh = max(40.0, height - 42)
             cr.set_source_rgb(0.70, 0.74, 0.78)
             cr.move_to(rx0, 18)
-            cr.show_text("Curva sostenida (MiB/s)")
+            cr.show_text(_("Sustained curve (MiB/s)"))
             s_max = max(samples) or 1.0
             cr.set_source_rgb(0.18, 0.66, 0.47)
             cr.set_line_width(2.0)
@@ -152,7 +151,7 @@ class BenchmarkView(Gtk.ScrolledWindow):
 
     def _on_run(self, *_args) -> None:
         if not self._mount:
-            self.console.append_line("[AVISO] Selecciona primero una carpeta montada.")
+            self.console.append_line(_("[WARN] Select a mounted folder first."))
             return
         mb = [16, 32, 64, 128][self.size_row.get_selected()]
         lbl = self.lbl_row.get_text().strip() or "USB Drive"
@@ -166,7 +165,7 @@ class BenchmarkView(Gtk.ScrolledWindow):
                 f"Seq Read: {res.seq_read_mb_s} MiB/s | Seq Write: {res.seq_write_mb_s} MiB/s\n"
                 f"4K Read: {res.rnd4k_read_mb_s} MiB/s ({res.rnd4k_read_iops} IOPS) | "
                 f"4K Write: {res.rnd4k_write_mb_s} MiB/s ({res.rnd4k_write_iops} IOPS)\n"
-                f"Latencia Avg: {res.avg_latency_ms} ms | P95: {res.p95_latency_ms} ms"
+                + _("Avg Latency: {avg} ms | P95: {p95} ms", avg=res.avg_latency_ms, p95=res.p95_latency_ms)
             )
             GLib.idle_add(self.chart.queue_draw)
 
@@ -176,7 +175,7 @@ class BenchmarkView(Gtk.ScrolledWindow):
         hist = load_benchmark_history()
         self.console.clear()
         if not hist:
-            self.console.append_line("Sin benchmarks guardados aún.")
+            self.console.append_line(_("No benchmarks saved yet."))
             return
         for idx, rec in enumerate(hist[:10], start=1):
             self.console.append_line(

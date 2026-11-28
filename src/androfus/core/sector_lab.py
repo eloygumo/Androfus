@@ -51,7 +51,7 @@ def decode_sector_signatures(data: bytes, lba: int = 0) -> tuple[str, ...]:
     if b"CD001" in data[:64]:
         found.append("ISO9660 Primary Descriptor ('CD001')")
     if not found:
-        found.append("Sin firma de arranque/FS estándar en este bloque")
+        found.append("No standard boot/filesystem signature in this block")
     return tuple(found)
 
 
@@ -63,11 +63,11 @@ def read_file_or_device_sectors(
 ) -> SectorReadResult:
     """Read `count` sectors starting at `lba` from a file or readable block device."""
     if lba < 0:
-        raise ValueError("LBA debe ser >= 0.")
+        raise ValueError("LBA must be >= 0.")
     if count < 1 or count > 64:
-        raise ValueError("La cantidad de sectores debe estar entre 1 y 64.")
+        raise ValueError("Sector count must be between 1 and 64.")
     if not os.path.exists(path):
-        raise FileNotFoundError(f"Ruta no encontrada: {path}")
+        raise FileNotFoundError(f"Path not found: {path}")
 
     offset = lba * sector_size
     length = count * sector_size
@@ -94,7 +94,7 @@ def compare_binary_images(
 ) -> dict[str, object]:
     """Byte-by-byte binary comparator for two `.img` / `.iso` files."""
     if not os.path.isfile(path_a) or not os.path.isfile(path_b):
-        raise FileNotFoundError("Ambos archivos deben existir para comparar.")
+        raise FileNotFoundError("Both files must exist to compare.")
 
     size_a = os.path.getsize(path_a)
     size_b = os.path.getsize(path_b)

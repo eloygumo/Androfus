@@ -146,7 +146,7 @@ def download_iso(
 ) -> dict[str, object]:
     """Stream-download an ISO/IMG file over HTTPS with progress & cancel support."""
     if not url.startswith(("https://", "http://")):
-        raise ValueError(f"URL inválida: {url}")
+        raise ValueError(f"Invalid URL: {url}")
 
     os.makedirs(os.path.dirname(os.path.abspath(dest_path)), exist_ok=True)
     part_path = f"{dest_path}.part"
@@ -166,7 +166,7 @@ def download_iso(
 
             while True:
                 if cancel_event is not None and cancel_event.is_set():
-                    raise InterruptedError("Descarga cancelada por el usuario.")
+                    raise InterruptedError("Download cancelled by user.")
                 chunk = resp.read(chunk_size)
                 if not chunk:
                     break
@@ -180,9 +180,9 @@ def download_iso(
                     mb_done = downloaded / (1024 * 1024)
                     mb_tot = total / (1024 * 1024) if total > 0 else 0.0
                     msg = (
-                        f"Descargando {mb_done:.1f} / {mb_tot:.1f} MiB"
+                        f"Downloading {mb_done:.1f} / {mb_tot:.1f} MiB"
                         if total > 0
-                        else f"Descargando {mb_done:.1f} MiB"
+                        else f"Downloading {mb_done:.1f} MiB"
                     )
                     progress_cb(pct, msg, speed)
                     last_emit = now
@@ -197,5 +197,5 @@ def download_iso(
         raise
 
     if progress_cb:
-        progress_cb(100.0, f"Descarga completada: {os.path.basename(dest_path)}", 0.0)
+        progress_cb(100.0, f"Download completed: {os.path.basename(dest_path)}", 0.0)
     return {"path": dest_path, "bytes": downloaded, "url": url}

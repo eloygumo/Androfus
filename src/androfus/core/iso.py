@@ -109,7 +109,7 @@ def classify_iso_entries(
     )
 
     if lower_ext in {".img", ".raw", ".bin"} or compression in {"xz", "zstd", "gzip"} and lower_ext != ".iso":
-        comp_note = f" (comprimida {compression.upper()}: descompresión automática)" if compression != "none" else ""
+        comp_note = f" ({compression.upper()} compressed: auto-decompression)" if compression != "none" else ""
         return IsoInfo(
             path=path,
             filename=filename,
@@ -119,7 +119,7 @@ def classify_iso_entries(
             wim_path=None,
             wim_size_bytes=0,
             recommended_mode="dd",
-            summary=f"Imagen de disco RAW{comp_note} — Recomendado: Modo DD directo",
+            summary=f"RAW disk image{comp_note} — Recommended: Direct DD Mode",
             secure_boot_capable=secure_boot,
             compression=compression,
             os_family=os_family,
@@ -133,7 +133,7 @@ def classify_iso_entries(
         wim_path = wim_entry[0] if wim_entry else None
         wim_size = wim_entry[1] if wim_entry else 0
         has_large_wim = wim_size > FAT32_MAX_FILE_BYTES
-        extra = " (install.wim > 4 GiB: requiere wimsplit o NTFS)" if has_large_wim else ""
+        extra = " (install.wim > 4 GiB: requires wimsplit or NTFS)" if has_large_wim else ""
         return IsoInfo(
             path=path,
             filename=filename,
@@ -143,7 +143,7 @@ def classify_iso_entries(
             wim_path=wim_path,
             wim_size_bytes=wim_size,
             recommended_mode="windows",
-            summary=f"ISO de Windows detectada{extra}",
+            summary=f"Windows ISO detected{extra}",
             secure_boot_capable=True if ("efi/boot/bootx64.efi" in lower_map or secure_boot) else False,
             compression=compression,
             os_family="Windows 10/11",
@@ -165,14 +165,14 @@ def classify_iso_entries(
             wim_path=None,
             wim_size_bytes=0,
             recommended_mode="dd",
-            summary="Disco de rescate / utilidades — Recomendado: Modo DD o MultiBoot",
+            summary="Rescue / Utility Disc — Recommended: DD Mode or MultiBoot",
             secure_boot_capable=secure_boot,
             compression=compression,
             os_family=os_family,
         )
 
     if has_linux:
-        sb_txt = " • Secure Boot compatible" if secure_boot else ""
+        sb_txt = " • Secure Boot capable" if secure_boot else ""
         return IsoInfo(
             path=path,
             filename=filename,
@@ -182,7 +182,7 @@ def classify_iso_entries(
             wim_path=None,
             wim_size_bytes=0,
             recommended_mode="dd",
-            summary=f"ISO híbrida Linux ({os_family}){sb_txt}",
+            summary=f"Hybrid Linux ISO ({os_family}){sb_txt}",
             secure_boot_capable=secure_boot,
             compression=compression,
             os_family=os_family,
@@ -197,7 +197,7 @@ def classify_iso_entries(
         wim_path=None,
         wim_size_bytes=0,
         recommended_mode="dd",
-        summary=f"Imagen ISO estándar ({os_family}) — Recomendado: Modo DD",
+        summary=f"Standard ISO image ({os_family}) — Recommended: DD Mode",
         secure_boot_capable=secure_boot,
         compression=compression,
         os_family=os_family,
@@ -207,7 +207,7 @@ def classify_iso_entries(
 def inspect_image(path: str) -> IsoInfo:
     """Inspect an ISO, IMG, or compressed image file."""
     if not os.path.isfile(path):
-        raise FileNotFoundError(f"No se encuentra el archivo de imagen: {path}")
+        raise FileNotFoundError(f"Image file not found: {path}")
     size_bytes = os.path.getsize(path)
     entries: list[tuple[str, int]] = []
     seven_z = shutil.which("7z") or shutil.which("7zz")
@@ -237,14 +237,14 @@ def compute_checksum(
     """Compute a file checksum (`sha256`, `sha512`, `md5`, `sha1`) with streaming progress."""
     algo = algorithm.lower().strip()
     if algo not in {"sha256", "sha512", "md5", "sha1"}:
-        raise ValueError(f"Algoritmo de hash no soportado: {algorithm}")
+        raise ValueError(f"Unsupported hash algorithm: {algorithm}")
     total = os.path.getsize(path)
     hasher = hashlib.new(algo)
     processed = 0
     with open(path, "rb") as fh:
         while True:
             if cancel_event is not None and cancel_event.is_set():
-                raise InterruptedError("Cálculo de hash cancelado por el usuario.")
+                raise InterruptedError("Checksum calculation cancelled by user.")
             chunk = fh.read(chunk_size)
             if not chunk:
                 break

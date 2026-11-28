@@ -1,4 +1,4 @@
-"""Main GTK4 + Libadwaita application window wiring all 15 USB Suite modules & customizable brand name."""
+"""Main GTK4 + Libadwaita application window wiring all 15 USB Suite modules, i18n & customizable brand."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from androfus import APP_ID, HOMEPAGE, __version__  # noqa: E402
 from androfus.core.config import get_app_name  # noqa: E402
+from androfus.core.i18n import tr as _  # noqa: E402
 from androfus.core.task_queue import TaskQueueManager  # noqa: E402
 from androfus.ui.views.advanced_storage_view import AdvancedStorageView  # noqa: E402
 from androfus.ui.views.backup_view import BackupView  # noqa: E402
@@ -71,7 +72,7 @@ class _SidebarToolRow(Gtk.ListBoxRow):
         self.entry = entry
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, margin_top=7, margin_bottom=7, margin_start=10, margin_end=10)
         icon = Gtk.Image.new_from_icon_name(entry.icon_name)
-        lbl = Gtk.Label(label=entry.title, xalign=0.0, hexpand=True)
+        lbl = Gtk.Label(label=_(entry.title), xalign=0.0, hexpand=True)
         lbl.set_ellipsize(3)  # PANGO_ELLIPSIZE_END
         box.append(icon)
         box.append(lbl)
@@ -81,7 +82,7 @@ class _SidebarToolRow(Gtk.ListBoxRow):
 class _SidebarSectionHeader(Gtk.ListBoxRow):
     def __init__(self, title: str) -> None:
         super().__init__(selectable=False, activatable=False)
-        lbl = Gtk.Label(label=title.upper(), xalign=0.0)
+        lbl = Gtk.Label(label=_(title).upper(), xalign=0.0)
         lbl.add_css_class("androfus-section-title")
         self.set_child(lbl)
 
@@ -114,7 +115,7 @@ class AndrofusWindow(Adw.ApplicationWindow):
         sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         sidebar_box.add_css_class("androfus-sidebar")
 
-        self.search_entry = Gtk.SearchEntry(placeholder_text="Buscar módulo USB…", margin_start=8, margin_end=8, margin_top=6)
+        self.search_entry = Gtk.SearchEntry(placeholder_text=_("Search USB module…"), margin_start=8, margin_end=8, margin_top=6)
         self.search_entry.connect("search-changed", self._on_search_changed)
         sidebar_box.append(self.search_entry)
 
@@ -144,13 +145,16 @@ class AndrofusWindow(Adw.ApplicationWindow):
         content_toolbar = Adw.ToolbarView()
         self.content_header = Adw.HeaderBar()
 
-        self.page_title_widget = Adw.WindowTitle(title="Panel General", subtitle=f"{brand_name} — USB Engineering Suite")
+        self.page_title_widget = Adw.WindowTitle(
+            title=_("Dashboard"),
+            subtitle=_("{name} — USB Engineering Suite", name=brand_name),
+        )
         self.content_header.set_title_widget(self.page_title_widget)
 
         menu = Gio.Menu()
-        menu.append("Pantalla de Bienvenida", "app.welcome")
-        menu.append("Self-Test USB e Informes", "app.selftest")
-        menu.append("Personalizar nombre / Acerca de", "app.about")
+        menu.append(_("Welcome Screen"), "app.welcome")
+        menu.append(_("USB Self-Test & Reports"), "app.selftest")
+        menu.append(_("Language & Branding / About"), "app.about")
         menu_btn = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu)
         self.content_header.pack_end(menu_btn)
 
@@ -196,7 +200,7 @@ class AndrofusWindow(Adw.ApplicationWindow):
             self.stack.add_named(widget, page_id)
 
         content_toolbar.set_content(self.stack)
-        self.content_page = Adw.NavigationPage.new(content_toolbar, "Workspace")
+        self.content_page = Adw.NavigationPage.new(content_toolbar, _("Workspace"))
         self.split_view.set_content(self.content_page)
 
         self.navigate_to("home")
@@ -216,9 +220,11 @@ class AndrofusWindow(Adw.ApplicationWindow):
             return
         self.stack.set_visible_child_name(page_id)
         row = self._rows_by_id[page_id]
-        self.page_title_widget.set_title(row.entry.title)
-        self.page_title_widget.set_subtitle(row.entry.subtitle)
-        self.content_page.set_title(row.entry.title)
+        t_title = _(row.entry.title)
+        t_sub = _(row.entry.subtitle)
+        self.page_title_widget.set_title(t_title)
+        self.page_title_widget.set_subtitle(t_sub)
+        self.content_page.set_title(t_title)
         self._syncing_nav = True
         try:
             self.sidebar_list.select_row(row)
@@ -236,7 +242,15 @@ class AndrofusWindow(Adw.ApplicationWindow):
         query = entry.get_text().strip().lower()
         visible_cats: set[str] = set()
         for _page_id, row in self._rows_by_id.items():
-            hay = f"{row.entry.title} {row.entry.subtitle} {row.entry.category} {row.entry.keywords}".lower()
+            hay = " ".join([
+                row.entry.title,
+                row.entry.subtitle,
+                row.entry.category,
+                row.entry.keywords,
+                _(row.entry.title),
+                _(row.entry.subtitle),
+                _(row.entry.category),
+            ]).lower()
             show = (not query) or (query in hay)
             row.set_visible(show)
             if show:
@@ -251,15 +265,16 @@ class AndrofusWindow(Adw.ApplicationWindow):
     def show_welcome_dialog(self) -> None:
         """Present the sober workstation welcome dialog with quick navigation."""
         app_name = get_app_name()
+        dlg_title = _("Welcome to {name}", name=app_name)
         use_adw_dialog = hasattr(Adw, "Dialog")
         if use_adw_dialog:
-            dlg: Gtk.Widget = Adw.Dialog(title=f"Welcome to {app_name}", content_width=560, content_height=560)
+            dlg: Gtk.Widget = Adw.Dialog(title=dlg_title, content_width=560, content_height=560)
             close_fn = dlg.close
         else:
             dlg = Adw.Window(
                 transient_for=self,
                 modal=True,
-                title=f"Welcome to {app_name}",
+                title=dlg_title,
                 default_width=560,
                 default_height=560,
             )
@@ -279,16 +294,18 @@ class AndrofusWindow(Adw.ApplicationWindow):
 
         hero = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         hero.add_css_class("androfus-card")
-        title_lbl = Gtk.Label(label=f"Welcome to {app_name} USB Suite", xalign=0.0, wrap=True)
+        title_lbl = Gtk.Label(label=_("Welcome to {name} USB Suite", name=app_name), xalign=0.0, wrap=True)
         title_lbl.add_css_class("androfus-welcome-title")
         sub_lbl = Gtk.Label(
-            label="15-module Linux USB Engineering Suite: ISO/Multi-USB Flashing, GRUB2 & Ventoy MultiBoot, GParted-style Partitioner, 12-FS Format, SMART, Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & DevTools.",
+            label=_(
+                "15-module Linux USB Engineering Suite: ISO/Multi-USB Flashing, GRUB2 & Ventoy MultiBoot, GParted-style Partitioner, 12-FS Format, SMART, Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & DevTools."
+            ),
             xalign=0.0,
             wrap=True,
         )
         sub_lbl.add_css_class("androfus-welcome-subtitle")
         tip_lbl = Gtk.Label(
-            label="Tip: Run 'androfus --menu' for full-screen cfdisk-style terminal mode or 'androfus help' anytime.",
+            label=_("Tip: Run 'androfus --menu' for full-screen cfdisk-style terminal mode or 'androfus help' anytime."),
             xalign=0.0,
             wrap=True,
         )
@@ -298,12 +315,12 @@ class AndrofusWindow(Adw.ApplicationWindow):
         hero.append(tip_lbl)
         box.append(hero)
 
-        nav_group = Adw.PreferencesGroup(title="Inicio rápido — Módulos USB")
+        nav_group = Adw.PreferencesGroup(title=_("Quick Start — USB Modules"))
         quick_items = [
-            ("iso", "Grabador ISO / IMG / RAW", "Multi-USB, Windows 10/11, UEFI/BIOS, Secure Boot y persistencia", "media-optical-symbolic"),
-            ("multiboot", "MultiBoot Studio (GRUB2 & Ventoy)", "Múltiples ISOs organizadas por categorías y persistencia", "drive-multidisk-symbolic"),
-            ("partitions", "Gestor de Particiones", "Mapa visual tipo GParted, crear, redimensionar, UUID, GPT/MBR", "view-list-symbolic"),
-            ("security", "Seguridad USB, Vault Ultra y LUKS2", "Cifrado exclusivo de Androfus, USBGuard, ClamAV, GPG y BadUSB", "security-high-symbolic"),
+            ("iso", _("ISO / IMG / RAW Flasher"), _("Multi-USB, Windows 10/11, UEFI/BIOS, Secure Boot & persistence"), "media-optical-symbolic"),
+            ("multiboot", _("MultiBoot Studio (GRUB2 & Ventoy)"), _("Multiple ISOs organized by category and per-distro persistence"), "drive-multidisk-symbolic"),
+            ("partitions", _("Partition Manager"), _("GParted-style visual map, create, resize, UUID & GPT/MBR"), "view-list-symbolic"),
+            ("security", _("USB Security, Vault Ultra & LUKS2"), _("Exclusive Androfus encryption, USBGuard, ClamAV, GPG & BadUSB"), "security-high-symbolic"),
         ]
         for page_id, row_title, row_sub, icon_name in quick_items:
             row = Adw.ActionRow(title=row_title, subtitle=row_sub, activatable=True)
@@ -319,14 +336,14 @@ class AndrofusWindow(Adw.ApplicationWindow):
         box.append(nav_group)
 
         safety = Gtk.Label(
-            label="Protegido por Polkit (pkexec): los discos de sistema con /, /boot o /home quedan bloqueados.",
+            label=_("Protected by Polkit (pkexec): system disks hosting /, /boot, or /home are automatically blocked."),
             xalign=0.0,
             wrap=True,
         )
         safety.add_css_class("dim-label")
         box.append(safety)
 
-        start_btn = Gtk.Button(label="Comenzar", halign=Gtk.Align.END)
+        start_btn = Gtk.Button(label=_("Get Started"), halign=Gtk.Align.END)
         start_btn.add_css_class("suggested-action")
         start_btn.add_css_class("pill")
         start_btn.connect("clicked", _dismiss)
@@ -410,7 +427,9 @@ class AndrofusApp(Adw.Application):
                 website=HOMEPAGE,
                 issue_url=f"{HOMEPAGE}/issues",
                 license_type=Gtk.License.GPL_3_0,
-                comments="15-module Linux USB Engineering Suite: Multi-USB Flashing, MultiBoot (GRUB2/Ventoy), GParted Partitioning, 12-FS Format, SMART, Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & DevTools.",
+                comments=_(
+                    "15-module Linux USB Engineering Suite: Multi-USB Flashing, MultiBoot (GRUB2/Ventoy), GParted Partitioning, 12-FS Format, SMART, Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & DevTools."
+                ),
             )
             dlg.present(parent)
         else:

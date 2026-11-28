@@ -41,9 +41,9 @@ class VaultError(ValueError):
 
 def _derive_ultra_keys(password: str, salt: bytes) -> tuple[bytes, bytes]:
     if not password:
-        raise VaultError("La contraseña del Vault no puede estar vacía.")
+        raise VaultError("Vault passphrase cannot be empty.")
     if not HAS_ULTRA_CRYPTO or Scrypt is None:
-        raise VaultError("Se requiere 'python3-cryptography' para AndroVault Ultra.")
+        raise VaultError("'python3-cryptography' is required for AndroVault Ultra.")
 
     pwd_bytes = password.encode("utf-8")
     k_scrypt = Scrypt(salt=salt, length=64, n=2**15, r=8, p=1).derive(pwd_bytes)
@@ -54,7 +54,7 @@ def _derive_ultra_keys(password: str, salt: bytes) -> tuple[bytes, bytes]:
 
 def _derive_v1_key(password: str, salt: bytes) -> bytes:
     if not password:
-        raise VaultError("La contraseña del Vault no puede estar vacía.")
+        raise VaultError("Vault passphrase cannot be empty.")
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, PBKDF2_ITERS_V1, dklen=32)
 
 
@@ -76,7 +76,7 @@ def _pack_source(source_path: str) -> tuple[bytes, bool, str]:
                 os.remove(zip_path)
 
     if not os.path.isfile(source_path):
-        raise FileNotFoundError(f"Ruta no encontrada: {source_path}")
+        raise FileNotFoundError(f"Source path not found: {source_path}")
     with open(source_path, "rb") as fh:
         return fh.read(), False, os.path.basename(source_path)
 
@@ -111,7 +111,7 @@ def encrypt_to_vault(source_path: str, dest_avlt: str, password: str) -> dict[st
             capture_output=True,
         )
         if proc.returncode != 0:
-            raise VaultError(f"OpenSSL falló al cifrar: {proc.stderr.decode('utf-8', errors='replace')}")
+            raise VaultError(f"OpenSSL encryption failed: {proc.stderr.decode('utf-8', errors='replace')}")
         with open(dest_avlt, "wb") as out:
             out.write(MAGIC_OSSL_V1 + proc.stdout)
         cipher = "AES-256-CBC-PBKDF2"
@@ -128,19 +128,19 @@ def encrypt_to_vault(source_path: str, dest_avlt: str, password: str) -> dict[st
 def decrypt_from_vault(vault_path: str, output_dir: str, password: str) -> dict[str, object]:
     """Decrypt an AndroVault Ultra v2 (or legacy v1) `.avlt` archive back into `output_dir`."""
     if not os.path.isfile(vault_path):
-        raise FileNotFoundError(f"Archivo Vault no encontrado: {vault_path}")
+        raise FileNotFoundError(f"Vault file not found: {vault_path}")
     with open(vault_path, "rb") as fh:
         blob = fh.read()
 
     if len(blob) < 16:
-        raise VaultError("Archivo .avlt corrupto o demasiado corto.")
+        raise VaultError("Corrupted or truncated .avlt vault file.")
 
     magic = blob[:12]
     if magic == MAGIC_ULTRA_V2:
         if not HAS_ULTRA_CRYPTO or AESGCM is None or ChaCha20Poly1305 is None:
-            raise VaultError("Instala python3-cryptography para abrir contenedores AndroVault Ultra.")
+            raise VaultError("Install python3-cryptography to unlock AndroVault Ultra containers.")
         if len(blob) < 12 + 32 + 12 + 12 + 32:
-            raise VaultError("Contenedor AndroVault Ultra truncado.")
+            raise VaultError("Truncated AndroVault Ultra container.")
         salt = blob[12:44]
         nonce1 = blob[44:56]
         nonce2 = blob[56:68]
@@ -152,16 +152,16 @@ def decrypt_from_vault(vault_path: str, output_dir: str, password: str) -> dict[
             pad_len = struct.unpack(">H", padded_inner[:2])[0]
             envelope = zlib.decompress(padded_inner[2 + pad_len :])
         except Exception as exc:
-            raise VaultError("Contraseña incorrecta o contenedor AndroVault manipulado.") from exc
+            raise VaultError("Incorrect password or tampered AndroVault container.") from exc
     elif magic == MAGIC_GCM_V1:
         if not HAS_ULTRA_CRYPTO or AESGCM is None:
-            raise VaultError("Instala python3-cryptography para abrir vaults v1.")
+            raise VaultError("Install python3-cryptography to unlock v1 vaults.")
         salt, nonce, ct = blob[12:28], blob[28:40], blob[40:]
         key = _derive_v1_key(password, salt)
         try:
             envelope = AESGCM(key).decrypt(nonce, ct, MAGIC_GCM_V1)
         except Exception as exc:
-            raise VaultError("Contraseña incorrecta o archivo .avlt manipulado.") from exc
+            raise VaultError("Incorrect password or tampered .avlt file.") from exc
     elif magic == MAGIC_OSSL_V1:
         proc = subprocess.run(
             ["openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", str(PBKDF2_ITERS_V1), "-pass", f"pass:{password}"],
@@ -169,13 +169,13 @@ def decrypt_from_vault(vault_path: str, output_dir: str, password: str) -> dict[
             capture_output=True,
         )
         if proc.returncode != 0:
-            raise VaultError("Contraseña incorrecta o archivo .avlt inválido.")
+            raise VaultError("Incorrect password or invalid .avlt file.")
         envelope = proc.stdout
     else:
-        raise VaultError("Formato no reconocido: solo Androfus puede descifrar archivos .avlt.")
+        raise VaultError("Unrecognized format: only Androfus can decrypt .avlt files.")
 
     if len(envelope) < 3:
-        raise VaultError("Cabecera interna del Vault inválida.")
+        raise VaultError("Invalid internal Vault header.")
     is_dir, name_len = struct.unpack(">?H", envelope[:3])
     orig_name = os.path.basename(envelope[3 : 3 + name_len].decode("utf-8", errors="replace")) or "restored"
     payload = envelope[3 + name_len :]
@@ -193,7 +193,7 @@ def decrypt_from_vault(vault_path: str, output_dir: str, password: str) -> dict[
                 for member in zf.infolist():
                     dest_member = os.path.abspath(os.path.join(target, member.filename))
                     if not dest_member.startswith(os.path.abspath(target) + os.sep) and dest_member != os.path.abspath(target):
-                        raise VaultError("Ruta peligrosa detectada dentro del archivo comprimido.")
+                        raise VaultError("Unsafe path detected inside the encrypted archive.")
                 zf.extractall(target)
         finally:
             if os.path.exists(zip_path):

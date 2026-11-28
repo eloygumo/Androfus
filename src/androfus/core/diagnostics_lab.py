@@ -19,7 +19,7 @@ def read_smart_data(device_path: str) -> dict[str, Any]:
     if not smartctl:
         return {
             "available": False,
-            "error": "smartctl no instalado (sudo apt install smartmontools)",
+            "error": "smartctl not installed (sudo apt install smartmontools)",
             "health": "UNKNOWN",
             "temperature_c": None,
         }
@@ -45,7 +45,7 @@ def read_smart_data(device_path: str) -> dict[str, Any]:
     if not raw_json:
         return {
             "available": False,
-            "error": "Puente USB sin soporte SMART o se requiere elevación de permisos.",
+            "error": "USB bridge does not expose SMART or elevated permissions are required.",
             "health": "UNSUPPORTED",
             "temperature_c": None,
         }
@@ -98,7 +98,7 @@ def read_io_errors_and_stats(device_name: str) -> dict[str, Any]:
 def run_stability_analysis(mountpoint: str, samples: int = 8) -> dict[str, Any]:
     """Measure repeated 1 MiB synced write/read latencies to detect USB drops or thermal throttling."""
     if not os.path.isdir(mountpoint):
-        raise FileNotFoundError(f"Carpeta no válida: {mountpoint}")
+        raise FileNotFoundError(f"Invalid folder: {mountpoint}")
 
     n = max(3, min(30, int(samples)))
     latencies_ms: list[float] = []
@@ -156,7 +156,7 @@ def run_auto_device_diagnosis(device_path: str) -> dict[str, Any]:
     if smart.get("health") == "FAILED":
         issues.append("SMART reporta fallo inminente de unidad")
     if int(io_stats.get("io_errors", 0)) > 0:
-        issues.append(f"Errores de E/S en el kernel: {io_stats['io_errors']}")
+        issues.append(f"Kernel I/O errors: {io_stats['io_errors']}")
     temp = smart.get("temperature_c")
     if isinstance(temp, (int, float)) and temp >= 65:
         issues.append(f"Temperatura elevada ({temp} °C)")

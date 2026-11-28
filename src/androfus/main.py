@@ -14,8 +14,9 @@ from androfus.cli_ui import (
     render_welcome_banner,
     run_interactive_menu,
 )
-from androfus.core.config import get_app_name, set_app_name
+from androfus.core.config import get_app_name, set_app_name, set_language_setting
 from androfus.core.disks import format_bytes, list_usb_disks
+from androfus.core.i18n import get_active_language, tr as _
 from androfus.core.iso import compute_checksum, inspect_image
 from androfus.core.kernel_lab import run_system_self_test
 from androfus.core.reports_lab import collect_full_system_report, export_report
@@ -41,6 +42,11 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--report", metavar="OUT_FILE", help="Export 1-click report (json/csv/txt/pdf)")
     parser.add_argument("--self-test", action="store_true", help="Run USB system dependency self-test")
     parser.add_argument("--set-name", metavar="NAME", help="Customize application display name")
+    parser.add_argument(
+        "--lang",
+        choices=["auto", "en", "es"],
+        help="Set interface language (auto = system locale with English default)",
+    )
     parser.add_argument("--vault-encrypt", nargs=2, metavar=("SRC", "DST_AVLT"), help="Encrypt with AndroVault Ultra")
     parser.add_argument("--vault-decrypt", nargs=2, metavar=("SRC_AVLT", "OUT_DIR"), help="Decrypt AndroVault .avlt")
     return parser
@@ -66,6 +72,18 @@ def main(argv: list[str] | None = None) -> int:
 
     subcmd = remaining[0].lower() if remaining else None
 
+    if args.lang:
+        saved_lang = set_language_setting(args.lang)
+        has_action = any([
+            args.help, args.welcome, args.menu, args.plain_menu, args.list_usb,
+            args.inspect, args.hash, args.compare, args.report, args.self_test,
+            args.set_name, args.vault_encrypt, args.vault_decrypt,
+            subcmd in {"help", "welcome", "menu"},
+        ])
+        if not has_action:
+            print(_("Language updated to: {mode} (active: {active})", mode=saved_lang, active=get_active_language()))
+            return 0
+
     if args.help or subcmd == "help":
         print(render_full_help())
         return 0
@@ -76,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.set_name:
         saved = set_app_name(args.set_name)
-        print(f"Application name updated to: {saved}")
+        print(_("Application name updated to: {name}", name=saved))
         return 0
 
     if args.menu or args.plain_menu or subcmd == "menu":
@@ -85,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_usb:
         devices = list_usb_disks()
         if not devices:
-            print("No se detectaron unidades USB extraíbles.")
+            print(_("No removable USB drives detected."))
             return 0
         for dev in devices:
             print(f"{dev.path}\t{format_bytes(dev.size_bytes)}\t{dev.transport}\t{dev.vendor} {dev.model}".strip())
@@ -113,7 +131,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         rep = collect_full_system_report()
         written = export_report(rep, args.report)
-        print(f"Report exported to: {written}")
+        print(_("Report exported to: {path}", path=written))
         return 0
 
     if args.self_test:
@@ -122,13 +140,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.vault_encrypt:
-        pwd = os.environ.get("ANDROFUS_VAULT_PASSWORD") or getpass.getpass("Vault Ultra Password: ")
+        pwd = os.environ.get("ANDROFUS_VAULT_PASSWORD") or getpass.getpass(_("Vault Ultra Passphrase: "))
         info = encrypt_to_vault(args.vault_encrypt[0], args.vault_encrypt[1], pwd)
         print(json.dumps(info, indent=2, ensure_ascii=False))
         return 0
 
     if args.vault_decrypt:
-        pwd = os.environ.get("ANDROFUS_VAULT_PASSWORD") or getpass.getpass("Vault Ultra Password: ")
+        pwd = os.environ.get("ANDROFUS_VAULT_PASSWORD") or getpass.getpass(_("Vault Ultra Passphrase: "))
         info = decrypt_from_vault(args.vault_decrypt[0], args.vault_decrypt[1], pwd)
         print(json.dumps(info, indent=2, ensure_ascii=False))
         return 0

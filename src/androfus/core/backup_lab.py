@@ -30,18 +30,18 @@ def clone_usb_to_usb(
 ) -> dict[str, object]:
     """Clone one removable USB drive directly onto another removable USB drive."""
     if os.path.realpath(src_device) == os.path.realpath(dst_device):
-        raise ValueError("El USB de origen y destino no pueden ser el mismo dispositivo.")
+        raise ValueError("Source and destination USB drives cannot be the same device.")
 
     if dry_run:
         if progress_cb:
-            progress_cb(50.0, f"[DRY-RUN] Clonando {src_device} -> {dst_device}", 95.0)
-            progress_cb(100.0, "[DRY-RUN] Clonado USB a USB simulado.", 95.0)
+            progress_cb(50.0, f"[DRY-RUN] Cloning {src_device} -> {dst_device}", 95.0)
+            progress_cb(100.0, "[DRY-RUN] USB-to-USB clone simulated.", 95.0)
         return {"dry_run": True, "src": src_device, "dst": dst_device, "verified": verify}
 
     s_dev = validate_target_device(src_device)
     d_dev = validate_target_device(dst_device)
     if d_dev.size_bytes < s_dev.size_bytes:
-        raise ValueError("El USB de destino es más pequeño que el de origen.")
+        raise ValueError("Destination USB drive is smaller than source drive.")
 
     unmount_device_partitions(src_device)
     unmount_device_partitions(dst_device)
@@ -63,7 +63,7 @@ def clone_usb_to_usb(
             if progress_cb:
                 el = max(time.monotonic() - started, 0.001)
                 spd = (copied / (1024 * 1024)) / el
-                progress_cb((copied / total) * (82.0 if verify else 98.0), f"Clonando {format_bytes(copied)} / {format_bytes(total)}", spd)
+                progress_cb((copied / total) * (82.0 if verify else 98.0), f"Cloning {format_bytes(copied)} / {format_bytes(total)}", spd)
         dst.flush()
         os.fsync(dst.fileno())
 
@@ -79,11 +79,11 @@ def clone_usb_to_usb(
                 dst_hash.update(buf)
                 checked += len(buf)
         if dst_hash.hexdigest() != src_hash.hexdigest():
-            raise RuntimeError("Fallo de verificación SHA-256 tras clonar USB a USB.")
+            raise RuntimeError("SHA-256 verification failed after USB-to-USB clone.")
         verified_ok = True
 
     if progress_cb:
-        progress_cb(100.0, f"Clonado USB->USB completado ({format_bytes(copied)}).", 0.0)
+        progress_cb(100.0, f"USB->USB clone completed ({format_bytes(copied)}).", 0.0)
     return {"dry_run": False, "src": src_device, "dst": dst_device, "bytes_cloned": copied, "verified": verified_ok}
 
 
@@ -104,7 +104,7 @@ def clone_with_error_recovery(
         total = dev.size_bytes
     else:
         if not os.path.isfile(src_path):
-            raise FileNotFoundError(f"Origen no encontrado: {src_path}")
+            raise FileNotFoundError(f"Source not found: {src_path}")
         total = os.path.getsize(src_path)
 
     state = {"offset": 0, "bad_blocks": 0, "total": total}
@@ -142,7 +142,7 @@ def clone_with_error_recovery(
             with open(map_file, "w", encoding="utf-8") as mf:
                 json.dump({"offset": offset, "bad_blocks": bad_blocks, "total": total}, mf)
             if progress_cb and total > 0:
-                progress_cb((offset / total) * 100.0, f"Rescate {format_bytes(offset)} / {format_bytes(total)} (errores={bad_blocks})", 0.0)
+                progress_cb((offset / total) * 100.0, f"Rescuing {format_bytes(offset)} / {format_bytes(total)} (errors={bad_blocks})", 0.0)
         dst.flush()
         os.fsync(dst.fileno())
 
@@ -163,13 +163,13 @@ def incremental_file_backup(
 ) -> dict[str, object]:
     """Perform an incremental file backup from `src_dir` to `dst_dir` using rsync or fallback."""
     if not os.path.isdir(src_dir):
-        raise FileNotFoundError(f"Carpeta origen no encontrada: {src_dir}")
+        raise FileNotFoundError(f"Source folder not found: {src_dir}")
     os.makedirs(dst_dir, exist_ok=True)
 
     rsync_bin = shutil.which("rsync", path=system_env()["PATH"])
     if rsync_bin:
         if progress_cb:
-            progress_cb(30.0, "Sincronizando copia incremental con rsync...", 0.0)
+            progress_cb(30.0, "Syncing incremental backup with rsync...", 0.0)
         proc = subprocess.run(
             [rsync_bin, "-a", "--stats", os.path.join(src_dir, ""), dst_dir],
             capture_output=True,
@@ -178,7 +178,7 @@ def incremental_file_backup(
             check=True,
         )
         if progress_cb:
-            progress_cb(100.0, "Copia incremental rsync completada.", 0.0)
+            progress_cb(100.0, "Incremental rsync backup completed.", 0.0)
         return {"engine": "rsync", "src": src_dir, "dst": dst_dir, "stats": proc.stdout.strip()}
 
     copied = 0
@@ -199,7 +199,7 @@ def incremental_file_backup(
             shutil.copy2(s_file, d_file)
             copied += 1
     if progress_cb:
-        progress_cb(100.0, f"Copia incremental: {copied} copiados, {skipped} sin cambios.", 0.0)
+        progress_cb(100.0, f"Incremental backup: {copied} copied, {skipped} unchanged.", 0.0)
     return {"engine": "python", "copied": copied, "skipped": skipped, "src": src_dir, "dst": dst_dir}
 
 
@@ -217,7 +217,7 @@ def backup_partition_table(device_path: str, out_file: str, dry_run: bool = Fals
 def restore_partition_table(device_path: str, in_file: str, dry_run: bool = False) -> dict[str, object]:
     """Restore a partition table dump previously created with `sfdisk -d`."""
     if not os.path.isfile(in_file):
-        raise FileNotFoundError(f"Backup de tabla no encontrado: {in_file}")
+        raise FileNotFoundError(f"Partition table backup not found: {in_file}")
     if dry_run:
         return {"dry_run": True, "device": device_path, "input": in_file}
     validate_target_device(device_path)

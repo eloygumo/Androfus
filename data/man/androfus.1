@@ -71,6 +71,13 @@ Decrypt an AndroVault \fI.avlt\fR container into \fIOUT_DIR\fR.
 .TP
 .B \-\-set\-name \fINAME\fR
 Customize the application suite display name stored in user configuration.
+.TP
+.B \-\-lang \fIauto|en|es\fR
+Persist the interface language (\fBauto\fR detects Linux system locale with English \fBen\fR as default, or force \fBen\fR / \fBes\fR).
+.SH ENVIRONMENT
+.TP
+.B ANDROFUS_LANG
+Temporarily override the interface language (\fBen\fR or \fBes\fR) for one invocation without modifying saved settings.
 .SH AUTHOR
 Written by eloygumo <https://github.com/eloygumo/Androfus>.
 .SH LICENSE

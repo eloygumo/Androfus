@@ -23,7 +23,7 @@ class CliAndWelcomeTestCase(unittest.TestCase):
         with tempfile.TemporaryDirectory() as cfg_tmp:
             for argv in (["help"], ["--help"], ["-h"]):
                 buf = io.StringIO()
-                with patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp}, clear=False):
+                with patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp, "ANDROFUS_LANG": "en"}, clear=False):
                     os.environ.pop("NO_COLOR", None)
                     with redirect_stdout(buf):
                         rc = cli_main(argv)
@@ -33,6 +33,7 @@ class CliAndWelcomeTestCase(unittest.TestCase):
                 self.assertIn("--report", out)
                 self.assertIn("--compare", out)
                 self.assertIn("--set-name", out)
+                self.assertIn("--lang", out)
                 self.assertIn("androfus help", out)
                 self.assertIn("https://github.com/eloygumo/Androfus", out)
                 self.assertIn("CLI & INTERACTIVE COMMANDS", out)
@@ -44,7 +45,7 @@ class CliAndWelcomeTestCase(unittest.TestCase):
     def test_welcome_command_has_green_ansi_and_english_copy(self) -> None:
         with tempfile.TemporaryDirectory() as cfg_tmp:
             buf = io.StringIO()
-            with patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp}, clear=False):
+            with patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp, "ANDROFUS_LANG": "en"}, clear=False):
                 os.environ.pop("NO_COLOR", None)
                 with redirect_stdout(buf):
                     rc = cli_main(["welcome"])
@@ -73,7 +74,7 @@ class CliAndWelcomeTestCase(unittest.TestCase):
                     "0",        # Exit cleanly
                 ])
                 out_buf = io.StringIO()
-                with patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp}, clear=False):
+                with patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp, "ANDROFUS_LANG": "en"}, clear=False):
                     os.environ.pop("NO_COLOR", None)
                     with patch("androfus.cli_ui.list_usb_disks", return_value=[]), patch(
                         "androfus.cli_ui.list_serial_ports", return_value=[]

@@ -1,4 +1,4 @@
-"""Androy MultiBoot USB Studio — GRUB2 UEFI+BIOS, Ventoy integration, categories & per-ISO persistence."""
+"""Androfus MultiBoot USB Studio — GRUB2 UEFI+BIOS, Ventoy integration, categories & per-ISO persistence."""
 
 from __future__ import annotations
 
@@ -38,15 +38,15 @@ def detect_ventoy() -> str | None:
 def validate_multiboot_iso(iso_path: str) -> tuple[bool, str]:
     """Validate whether an ISO image is readable and MultiBoot-compatible."""
     if not os.path.isfile(iso_path):
-        return False, "Archivo ISO no encontrado."
+        return False, "ISO file not found."
     if not iso_path.lower().endswith(".iso"):
-        return False, "MultiBoot requiere archivos .iso estándar."
+        return False, "MultiBoot requires standard .iso files."
     info = inspect_image(iso_path)
     if info.kind in {"linux", "rescue"}:
-        return True, f"Compatible con MultiBoot ({info.os_family})"
+        return True, f"MultiBoot compatible ({info.os_family})"
     if info.kind == "windows":
-        return True, "ISO de Windows detectada (recomendado Ventoy o perfil cadena EFI)"
-    return True, f"ISO genérica detectada ({info.summary}) — usará loopback/chainload"
+        return True, "Windows ISO detected (Ventoy or EFI chainload profile recommended)"
+    return True, f"Generic ISO detected ({info.summary}) — will use loopback/chainload"
 
 
 def generate_grub_cfg(
@@ -89,7 +89,7 @@ def generate_grub_cfg(
         elif [ -f (loop)/boot/grub/grub.cfg ]; then
           set iso_path="$isopath"; export iso_path; configfile (loop)/boot/grub/grub.cfg
         else
-          echo "Perfil no detectado para $name"; read
+          echo "Boot profile not detected for $name"; read
         fi
       }}
     done
@@ -165,8 +165,8 @@ if [ -n "$isopart" ]; then
         export iso_path
         configfile (loop)/boot/grub/grub.cfg
       else
-        echo "No se encontró un perfil de arranque automático para $name."
-        echo "Pulsa cualquier tecla para volver al menú..."
+        echo "No automatic boot profile found for $name."
+        echo "Press any key to return to the menu..."
         read
       fi
     }}
@@ -174,7 +174,7 @@ if [ -n "$isopart" ]; then
 {joined_cats}
 fi
 
-menuentry "Configuración UEFI / BIOS Firmware" {{
+menuentry "UEFI / BIOS Firmware Setup" {{
   fwsetup
 }}
 
@@ -215,7 +215,7 @@ def create_multiboot_usb(
     if dry_run:
         for pct, msg in [
             (15.0, f"[DRY-RUN] Creando GPT (BIOS Boot + 64 MiB EFI + Datos {fs_low.upper()}) en {device_path}"),
-            (45.0, f"[DRY-RUN] Formateando partición EFI y datos ({clean_label})"),
+            (45.0, f"[DRY-RUN] Formatting EFI and data partitions ({clean_label})"),
             (75.0, f"[DRY-RUN] Instalando GRUB2 (UEFI={has_efi_grub}, BIOS={has_bios_grub})"),
             (100.0, "[DRY-RUN] Androy MultiBoot USB simulado correctamente."),
         ]:
@@ -294,7 +294,7 @@ def create_multiboot_usb(
 
             if has_bios_grub and shutil.which("grub-install", path=system_env()["PATH"]):
                 if progress_cb:
-                    progress_cb(75.0, "Instalando GRUB2 Legacy BIOS (i386-pc)...", 0.0)
+                    progress_cb(75.0, "Installing Legacy BIOS GRUB2 (i386-pc)...", 0.0)
                 _run([
                     "grub-install", "--target=i386-pc", f"--boot-directory={boot_dir}",
                     "--recheck", device_path,
@@ -302,14 +302,14 @@ def create_multiboot_usb(
                 bios_ok = True
 
             if progress_cb:
-                progress_cb(88.0, "Generando menú dinámico grub.cfg...", 0.0)
+                progress_cb(88.0, "Generating dynamic grub.cfg menu...", 0.0)
 
             with open(os.path.join(grub_dir, "grub.cfg"), "w", encoding="utf-8") as fh:
                 fh.write(generate_grub_cfg(clean_label, menu_title=menu_title, timeout=timeout))
 
-            with open(os.path.join(data_mnt, "isos", "LEEME_ANDROFUS.txt"), "w", encoding="utf-8") as fh:
+            with open(os.path.join(data_mnt, "isos", "README_ANDROFUS.txt"), "w", encoding="utf-8") as fh:
                 fh.write(
-                    "Copia tus .iso dentro de /isos/ o en subcarpetas (/isos/Linux/, /isos/Rescue/, etc.).\n"
+                    "Copy your .iso files into /isos/ or subfolders (/isos/Linux/, /isos/Rescue/, etc.).\n"
                 )
             _run(["sync"])
         finally:
@@ -317,8 +317,8 @@ def create_multiboot_usb(
             subprocess.run(["umount", efi_mnt], check=False, env=system_env())
 
     if progress_cb:
-        modes = ", ".join(m for m, ok in [("UEFI", uefi_ok), ("BIOS", bios_ok)] if ok) or "solo particiones"
-        progress_cb(100.0, f"MultiBoot listo ({modes}).", 0.0)
+        modes = ", ".join(m for m, ok in [("UEFI", uefi_ok), ("BIOS", bios_ok)] if ok) or "partitions only"
+        progress_cb(100.0, f"MultiBoot ready ({modes}).", 0.0)
 
     return {
         "dry_run": False,
@@ -367,7 +367,7 @@ def install_ventoy_multiboot(device_path: str, dry_run: bool = False) -> dict[st
     if dry_run:
         return {"dry_run": True, "ventoy": ventoy_bin or "not-installed", "device": device_path}
     if not ventoy_bin:
-        raise FileNotFoundError("Ventoy no está instalado en el sistema (usa GRUB2 integrado o instala Ventoy2Disk.sh).")
+        raise FileNotFoundError("Ventoy is not installed on the system (use built-in GRUB2 or install Ventoy2Disk.sh).")
     validate_target_device(device_path)
     unmount_device_partitions(device_path)
     subprocess.run([ventoy_bin, "-i", "-g", device_path], input="y\ny\n", text=True, check=True, env=system_env())
@@ -450,7 +450,7 @@ def remove_multiboot_iso(mountpoint: str, rel_iso_path: str) -> bool:
     isos_root = os.path.abspath(os.path.join(mountpoint, "isos"))
     target = os.path.abspath(os.path.join(isos_root, rel_iso_path))
     if not target.startswith(isos_root + os.sep):
-        raise ValueError(f"Ruta de ISO inválida fuera de /isos: {rel_iso_path}")
+        raise ValueError(f"Invalid ISO path outside /isos: {rel_iso_path}")
     if os.path.isfile(target):
         os.remove(target)
         return True

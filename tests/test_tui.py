@@ -73,7 +73,9 @@ class TuiTestCase(unittest.TestCase):
         self.assertEqual(strip_ansi(raw), "Hello World")
 
     def test_render_tui_large_compact_and_tiny_and_custom_app_name(self) -> None:
-        with tempfile.TemporaryDirectory() as cfg_tmp, patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp}, clear=False):
+        with tempfile.TemporaryDirectory() as cfg_tmp, patch.dict(
+            os.environ, {"XDG_CONFIG_HOME": cfg_tmp, "ANDROFUS_LANG": "en"}, clear=False
+        ):
             state = TuiState(usb_count=1, bus_usb_count=4, uart_count=2)
 
             win_lg = FakeCursesWin(36, 120)
@@ -100,7 +102,9 @@ class TuiTestCase(unittest.TestCase):
             self.assertIn("Terminal too small", win_sm.rendered_text())
 
     def test_navigation_shortcuts_help_and_inline_execution(self) -> None:
-        with tempfile.TemporaryDirectory() as cfg_tmp, patch.dict(os.environ, {"XDG_CONFIG_HOME": cfg_tmp}, clear=False):
+        with tempfile.TemporaryDirectory() as cfg_tmp, patch.dict(
+            os.environ, {"XDG_CONFIG_HOME": cfg_tmp, "ANDROFUS_LANG": "en"}, clear=False
+        ):
             state = TuiState()
             self.assertEqual(state.focus, "tools")
 

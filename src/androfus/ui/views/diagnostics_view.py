@@ -17,13 +17,14 @@ from androfus.core.diagnostics_lab import (  # noqa: E402
     run_auto_device_diagnosis,
     run_stability_analysis,
 )
+from androfus.core.i18n import tr as _  # noqa: E402
 from androfus.core.partition_lab import validate_partition_fs  # noqa: E402
 from androfus.core.privileged import run_privileged_helper  # noqa: E402
 from androfus.ui.widgets import ConsoleProgressBox, UsbSelectorGroup  # noqa: E402
 
 
 class DiagnosticsView(Gtk.ScrolledWindow):
-    """Diagnóstico integral de dispositivos USB."""
+    """Comprehensive USB storage diagnostics."""
 
     def __init__(self, get_window) -> None:
         super().__init__(vexpand=True, hexpand=True)
@@ -35,33 +36,33 @@ class DiagnosticsView(Gtk.ScrolledWindow):
         clamp.set_child(root)
         self.set_child(clamp)
 
-        self.usb_group = UsbSelectorGroup(title="1. Unidad USB a diagnosticar")
+        self.usb_group = UsbSelectorGroup(title=_("1. USB Drive to Diagnose"))
         root.append(self.usb_group)
 
-        grp = Adw.PreferencesGroup(title="2. Pruebas de salud e integridad")
+        grp = Adw.PreferencesGroup(title=_("2. Health & Integrity Tests"))
         auto_row = Adw.ActionRow(
-            title="Diagnóstico automático completo",
-            subtitle="SMART, temperatura, errores E/S en kernel, estado de particiones y puntuación.",
+            title=_("Full automatic diagnosis"),
+            subtitle=_("SMART health, temperature, kernel I/O errors, partition status, and overall verdict."),
         )
-        b_auto = Gtk.Button(label="Autodiagnóstico")
+        b_auto = Gtk.Button(label=_("Auto-Diagnose"))
         b_auto.set_valign(Gtk.Align.CENTER)
         b_auto.add_css_class("suggested-action")
         b_auto.connect("clicked", self._on_auto_diag)
-        b_bad = Gtk.Button(label="Bloques defectuosos")
+        b_bad = Gtk.Button(label=_("Bad Sectors"))
         b_bad.set_valign(Gtk.Align.CENTER)
         b_bad.connect("clicked", self._on_bad_sectors)
         auto_row.add_suffix(b_auto)
         auto_row.add_suffix(b_bad)
         grp.add(auto_row)
 
-        smart_row = Adw.ActionRow(title="Consultas específicas de bloque")
+        smart_row = Adw.ActionRow(title=_("Block device hardware queries"))
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         box.set_valign(Gtk.Align.CENTER)
-        b_sm = Gtk.Button(label="SMART / Temp")
+        b_sm = Gtk.Button(label=_("SMART / Temp"))
         b_sm.connect("clicked", self._on_smart)
-        b_io = Gtk.Button(label="Errores E/S")
+        b_io = Gtk.Button(label=_("I/O Errors"))
         b_io.connect("clicked", self._on_io_stats)
-        b_fs = Gtk.Button(label="Verificar FS")
+        b_fs = Gtk.Button(label=_("Check FS"))
         b_fs.connect("clicked", self._on_check_fs)
         box.append(b_sm)
         box.append(b_io)
@@ -69,14 +70,17 @@ class DiagnosticsView(Gtk.ScrolledWindow):
         smart_row.add_suffix(box)
         grp.add(smart_row)
 
-        self.dir_row = Adw.ActionRow(title="Carpeta / USB montado (para Fake-USB y estabilidad)", subtitle="Ninguna seleccionada")
-        pick_btn = Gtk.Button(label="Elegir carpeta…")
+        self.dir_row = Adw.ActionRow(
+            title=_("Mounted USB folder (for Fake-USB & stability test)"),
+            subtitle=_("None selected"),
+        )
+        pick_btn = Gtk.Button(label=_("Choose Folder…"))
         pick_btn.set_valign(Gtk.Align.CENTER)
         pick_btn.connect("clicked", self._on_pick_dir)
-        b_fake = Gtk.Button(label="Detectar USB Falso")
+        b_fake = Gtk.Button(label=_("Detect Fake USB"))
         b_fake.set_valign(Gtk.Align.CENTER)
         b_fake.connect("clicked", self._on_fake_test)
-        b_stab = Gtk.Button(label="Estabilidad / Jitter")
+        b_stab = Gtk.Button(label=_("Stability / Jitter"))
         b_stab.set_valign(Gtk.Align.CENTER)
         b_stab.connect("clicked", self._on_stability)
         self.dir_row.add_suffix(pick_btn)
@@ -85,11 +89,11 @@ class DiagnosticsView(Gtk.ScrolledWindow):
         grp.add(self.dir_row)
         root.append(grp)
 
-        self.console = ConsoleProgressBox(title="Informe de diagnóstico")
+        self.console = ConsoleProgressBox(title=_("Diagnostic Report"))
         root.append(self.console)
 
     def _on_pick_dir(self, *_args) -> None:
-        dlg = Gtk.FileDialog(title="Seleccionar punto de montaje USB")
+        dlg = Gtk.FileDialog(title=_("Select USB Mountpoint"))
         dlg.select_folder(self._get_window(), None, self._finish_pick)
 
     def _finish_pick(self, dlg: Gtk.FileDialog, res: Gio.AsyncResult) -> None:
@@ -104,16 +108,16 @@ class DiagnosticsView(Gtk.ScrolledWindow):
     def _on_auto_diag(self, *_args) -> None:
         dev = self.usb_group.get_selected_device()
         if not dev:
-            self.console.append_line("[AVISO] Conecta un USB.")
+            self.console.append_line(_("[WARN] Connect a USB drive."))
             return
         self.console.clear()
         rep = run_auto_device_diagnosis(dev.path)
-        self.console.append_line(f"Dispositivo: {rep['display']} -> Estado: {rep['overall']}")
+        self.console.append_line(_("Device: {display} -> Verdict: {overall}", display=rep["display"], overall=rep["overall"]))
         self.console.append_line(f"SMART: {rep['smart']}")
         self.console.append_line(f"Kernel I/O: {rep['io_stats']}")
         if rep["issues"]:
-            self.console.append_line("Alertas: " + "; ".join(rep["issues"]))
-        self.console.set_progress(100.0, f"Diagnóstico: {rep['overall']}", 0.0)
+            self.console.append_line(_("Alerts: {alerts}", alerts="; ".join(rep["issues"])))
+        self.console.set_progress(100.0, _("Diagnosis: {overall}", overall=rep["overall"]), 0.0)
 
     def _on_smart(self, *_args) -> None:
         dev = self.usb_group.get_selected_device()
@@ -151,13 +155,13 @@ class DiagnosticsView(Gtk.ScrolledWindow):
                     self.console.set_progress(float(ev.get("percent", 0)), str(ev.get("message", "")), float(ev.get("speed_mb_s", 0)))
 
             code, res, err = run_privileged_helper(args, on_event=_ev)
-            self.console.append_line(f"[OK] {res.get('data')}" if code == 0 and res else f"[ERROR] {err}")
+            self.console.append_line(f"[OK] {res.get('data')}" if code == 0 and res else _("[ERROR] {err}", err=err))
 
         threading.Thread(target=_worker, daemon=True).start()
 
     def _on_fake_test(self, *_args) -> None:
         if not self._mount:
-            self.console.append_line("[AVISO] Elige primero una carpeta montada.")
+            self.console.append_line(_("[WARN] Select a mounted folder first."))
             return
         target = self._mount
         self.console.clear()
@@ -170,14 +174,14 @@ class DiagnosticsView(Gtk.ScrolledWindow):
 
     def _on_stability(self, *_args) -> None:
         if not self._mount:
-            self.console.append_line("[AVISO] Elige primero una carpeta montada.")
+            self.console.append_line(_("[WARN] Select a mounted folder first."))
             return
         target = self._mount
         self.console.clear()
 
         def _worker() -> None:
             res = run_stability_analysis(target, samples=8)
-            self.console.set_progress(100.0, f"Estable={res['stable']} | Jitter={res['jitter_ms']} ms", 0.0)
+            self.console.set_progress(100.0, _("Stable={stable} | Jitter={jitter} ms", stable=res["stable"], jitter=res["jitter_ms"]), 0.0)
             self.console.append_line(str(res))
 
         threading.Thread(target=_worker, daemon=True).start()

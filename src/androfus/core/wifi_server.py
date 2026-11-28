@@ -73,26 +73,26 @@ class _AndrofusHttpHandler(SimpleHTTPRequestHandler):
         try:
             entries = sorted(os.listdir(path), key=lambda a: (not os.path.isdir(os.path.join(path, a)), a.lower()))
         except OSError:
-            self.send_error(HTTPStatus.NOT_FOUND, "No se puede listar la carpeta")
+            self.send_error(HTTPStatus.NOT_FOUND, "Cannot list directory")
             return None
 
         displaypath = html.escape(urllib.parse.unquote(self.path))
         rows: list[str] = []
         if self.path not in ("", "/"):
-            rows.append('<tr><td>📁 <a href="../">.. (Subir)</a></td><td>—</td></tr>')
+            rows.append('<tr><td>📁 <a href="../">.. (Up)</a></td><td>—</td></tr>')
         for name in entries:
             full = os.path.join(path, name)
             is_dir = os.path.isdir(full)
             href = urllib.parse.quote(name) + ("/" if is_dir else "")
             icon = "📁" if is_dir else "📄"
-            size_txt = "Carpeta" if is_dir else format_bytes(os.path.getsize(full))
+            size_txt = "Folder" if is_dir else format_bytes(os.path.getsize(full))
             rows.append(
                 f"<tr><td>{icon} <a href=\"{href}\">{html.escape(name)}</a></td>"
                 f"<td style=\"text-align:right;color:#9ca3af\">{size_txt}</td></tr>"
             )
 
         page = f"""<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Androfus Wi-Fi USB — {displaypath}</title>
 <style>
 body {{ background:#000; color:#e5e7eb; font-family:system-ui,sans-serif; max-width:860px; margin:28px auto; padding:0 16px; }}
@@ -105,7 +105,7 @@ a:hover {{ text-decoration:underline; }}
 </style></head>
 <body>
 <h1>Androfus Wi-Fi USB Server — {displaypath}</h1>
-<div class="card"><table>{''.join(rows) or '<tr><td>Carpeta vacía</td></tr>'}</table></div>
+<div class="card"><table>{''.join(rows) or '<tr><td>Empty folder</td></tr>'}</table></div>
 </body></html>"""
         encoded = page.encode("utf-8")
         buf = io.BytesIO(encoded)
@@ -128,7 +128,7 @@ class WifiUsbServer:
         log_cb: Callable[[str], None] | None = None,
     ) -> None:
         if not os.path.isdir(root_dir):
-            raise FileNotFoundError(f"Carpeta no encontrada: {root_dir}")
+            raise FileNotFoundError(f"Folder not found: {root_dir}")
         self.root_dir = root_dir
         self.host = host
         self.requested_port = port

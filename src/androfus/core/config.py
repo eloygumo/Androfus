@@ -1,4 +1,4 @@
-"""Persistent user configuration for Androfus (including custom application name)."""
+"""Persistent user configuration for Androfus (custom application name and language)."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from typing import Any
 
 DEFAULT_APP_NAME = "Androfus"
 MAX_APP_NAME_LEN = 40
+DEFAULT_LANGUAGE = "auto"
+VALID_LANGUAGES = ("auto", "en", "es")
 
 
 def config_dir_path() -> str:
@@ -52,5 +54,23 @@ def set_app_name(name: str) -> str:
     clean = sanitize_app_name(name)
     data = load_config()
     data["app_name"] = clean
+    save_config(data)
+    return clean
+
+
+def sanitize_language(lang: str) -> str:
+    clean = (lang or "").strip().lower()
+    return clean if clean in VALID_LANGUAGES else DEFAULT_LANGUAGE
+
+
+def get_language_setting() -> str:
+    raw = str(load_config().get("language") or "")
+    return sanitize_language(raw)
+
+
+def set_language_setting(lang: str) -> str:
+    clean = sanitize_language(lang)
+    data = load_config()
+    data["language"] = clean
     save_config(data)
     return clean

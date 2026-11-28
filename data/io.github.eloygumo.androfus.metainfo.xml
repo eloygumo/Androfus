@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.eloygumo.androfus</id>
   <name>Androfus</name>
-  <summary>Bootable USB creator, Windows/Linux MultiBoot studio, disk lab &amp; UART/ADB toolkit</summary>
+  <summary>15-Module Linux USB Engineering Suite, MultiBoot Studio, Partitioner &amp; Security Toolkit</summary>
   <metadata_license>FSFAP</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.eloygumo">
@@ -13,16 +13,17 @@
   <url type="bugtracker">https://github.com/eloygumo/Androfus/issues</url>
   <description>
     <p>
-      Androfus for Linux is a native GTK4 and Libadwaita toolkit for creating bootable USB drives,
-      building MultiBoot GRUB2 UEFI+BIOS sticks, formatting and testing USB storage, and working with
-      Serial UART and ADB/Fastboot hardware devices.
+      Androfus for Linux is a native GTK4 and Libadwaita 15-module USB engineering suite featuring
+      Polkit privilege separation, a full-screen cfdisk-style TUI, CLI automation, customizable suite branding,
+      and automatic system localization (English default, automatic Spanish when host locale is Spanish, or manual override via --lang and Settings).
     </p>
     <ul>
-      <li>Direct raw DD ISO writer for Debian, Ubuntu, Fedora, Arch, Kali, Tails, Clonezilla and rescue discs</li>
-      <li>Windows 10/11 bootable USB builder with automatic install.wim splitting and optional Win11 requirement bypass</li>
-      <li>Androy MultiBoot studio for hosting multiple ISOs on one USB drive</li>
-      <li>USB formatter (FAT32, exFAT, NTFS, ext4), SHA-256/512/MD5 verifier, bad-sector scanner and 1:1 IMG cloner</li>
-      <li>Interactive Serial UART console and ADB/Fastboot device panel</li>
+      <li>ISO/IMG/RAW flasher with on-the-fly decompression, simultaneous Multi-USB flashing, Windows 10/11 split-WIM + bypass installer, Linux persistence, and official OS downloader</li>
+      <li>MultiBoot studio with dual UEFI/BIOS GRUB2 and Ventoy integration, categorized ISO folders, and per-distro persistence</li>
+      <li>GParted-style integrated visual partitioner (GPT/MBR, create, resize, copy, label, UUID, flags, mount) and 12-filesystem formatter with secure wipe</li>
+      <li>Storage diagnostics (SMART, thermals, bad sectors, fake-capacity detector, jitter) and CrystalDiskMark/KDiskMark-style live benchmarks</li>
+      <li>Cloning (USB-to-USB, 1:1/compressed IMG, resumable .map rescue, rsync, sfdisk backup) and signature-carving recovery &amp; FS/GPT/MBR repair</li>
+      <li>USB Inspector, live R/W &amp; dmesg monitor, exclusive AndroVault Ultra (.avlt v2) encryption, LUKS2 volumes, USBGuard/ClamAV/GPG security, UART console, ADB/Fastboot/MTP/udev DevTools, and 1-click PDF/JSON/CSV/TXT reports</li>
     </ul>
   </description>
   <content_rating type="oars-1.1" />

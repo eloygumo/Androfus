@@ -15,12 +15,13 @@ from androfus.core.disk_lab import (  # noqa: E402
     SUPPORTED_FILESYSTEMS,
     list_supported_filesystems,
 )
+from androfus.core.i18n import tr as _  # noqa: E402
 from androfus.core.privileged import run_privileged_helper  # noqa: E402
 from androfus.ui.widgets import ConsoleProgressBox, UsbSelectorGroup, confirm_destructive_action  # noqa: E402
 
 
 class FormatView(Gtk.ScrolledWindow):
-    """Formateador USB de 12 sistemas de archivos + tamaño de clúster + borrado seguro."""
+    """12-filesystem USB formatter with cluster size & secure erase (Zero/CSPRNG/DoD-3/TRIM)."""
 
     def __init__(self, get_window) -> None:
         super().__init__(vexpand=True, hexpand=True)
@@ -31,42 +32,42 @@ class FormatView(Gtk.ScrolledWindow):
         clamp.set_child(root)
         self.set_child(clamp)
 
-        self.usb_group = UsbSelectorGroup(title="1. Unidad USB a formatear")
+        self.usb_group = UsbSelectorGroup(title=_("1. USB Drive to Format"))
         root.append(self.usb_group)
 
-        grp = Adw.PreferencesGroup(title="2. Parámetros de formato (12 sistemas de archivos)")
+        grp = Adw.PreferencesGroup(title=_("2. Format Parameters (12 Filesystems)"))
         fs_labels = [
-            f"{item['name']} ({'Disponible' if item['available'] else 'Falta: ' + str(item['pkg'])})"
+            _("{name} ({status})", name=item["name"], status=_("Available") if item["available"] else _("Missing: {pkg}", pkg=item["pkg"]))
             for item in list_supported_filesystems()
         ]
-        self.fs_row = Adw.ComboRow(title="Sistema de archivos", model=Gtk.StringList.new(fs_labels))
+        self.fs_row = Adw.ComboRow(title=_("Filesystem"), model=Gtk.StringList.new(fs_labels))
         self.fs_row.set_selected(2)  # exFAT default
         grp.add(self.fs_row)
 
-        self.scheme_row = Adw.ComboRow(title="Tabla de particiones", model=Gtk.StringList.new(["GPT", "MBR"]))
+        self.scheme_row = Adw.ComboRow(title=_("Partition table"), model=Gtk.StringList.new(["GPT", "MBR"]))
         grp.add(self.scheme_row)
 
         self.cluster_row = Adw.ComboRow(
-            title="Tamaño de clúster (cuando sea compatible)",
+            title=_("Cluster size (when supported)"),
             model=Gtk.StringList.new(list(CLUSTER_OPTIONS)),
         )
         grp.add(self.cluster_row)
 
-        self.label_row = Adw.EntryRow(title="Etiqueta del volumen")
+        self.label_row = Adw.EntryRow(title=_("Volume label"))
         self.label_row.set_text("ANDROFUS")
         grp.add(self.label_row)
 
         self.full_wipe_row = Adw.SwitchRow(
-            title="Sobrescritura completa inicial (desactivar para formateo rápido)",
+            title=_("Full initial overwrite (disable for Quick Format)"),
             active=False,
         )
         grp.add(self.full_wipe_row)
 
-        self.dry_run_row = Adw.SwitchRow(title="Modo simulación (--dry-run)", active=False)
+        self.dry_run_row = Adw.SwitchRow(title=_("Simulation mode (--dry-run)"), active=False)
         grp.add(self.dry_run_row)
 
-        act_row = Adw.ActionRow(title="Ejecutar formato")
-        fmt_btn = Gtk.Button(label="Formatear USB")
+        act_row = Adw.ActionRow(title=_("Run format operation"))
+        fmt_btn = Gtk.Button(label=_("Format USB"))
         fmt_btn.set_valign(Gtk.Align.CENTER)
         fmt_btn.add_css_class("destructive-action")
         fmt_btn.connect("clicked", self._on_format)
@@ -74,12 +75,17 @@ class FormatView(Gtk.ScrolledWindow):
         grp.add(act_row)
         root.append(grp)
 
-        wipe_grp = Adw.PreferencesGroup(title="3. Borrado seguro de unidad (TRIM / Ceros / Aleatorio / DoD-3)")
+        wipe_grp = Adw.PreferencesGroup(title=_("3. Secure Drive Erase (TRIM / Zero / Random / DoD-3)"))
         self.wipe_mode_row = Adw.ComboRow(
-            title="Método de borrado seguro",
-            model=Gtk.StringList.new(["Ceros (1 pasada)", "Aleatorio CSPRNG", "DoD 3-pasadas (0x00/0xFF/Random)", "TRIM / Discard hardware (si el USB lo soporta)"]),
+            title=_("Secure erase method"),
+            model=Gtk.StringList.new([
+                _("Zero-fill (1 pass)"),
+                _("CSPRNG Random"),
+                _("DoD 3-pass (0x00/0xFF/Random)"),
+                _("Hardware TRIM / Discard (if supported)"),
+            ]),
         )
-        wipe_btn = Gtk.Button(label="Ejecutar borrado seguro")
+        wipe_btn = Gtk.Button(label=_("Run Secure Erase"))
         wipe_btn.set_valign(Gtk.Align.CENTER)
         wipe_btn.add_css_class("destructive-action")
         wipe_btn.connect("clicked", self._on_secure_wipe)
@@ -87,14 +93,14 @@ class FormatView(Gtk.ScrolledWindow):
         wipe_grp.add(self.wipe_mode_row)
         root.append(wipe_grp)
 
-        self.console = ConsoleProgressBox(title="Estado de formateo y borrado")
+        self.console = ConsoleProgressBox(title=_("Format & Erase Log"))
         root.append(self.console)
 
     def _on_format(self, *_args) -> None:
         dry = self.dry_run_row.get_active()
         dev = self.usb_group.get_selected_device()
         if not dev and not dry:
-            self.console.append_line("[AVISO] Conecta una unidad USB.")
+            self.console.append_line(_("[WARN] Connect a USB drive."))
             return
         fs_id = SUPPORTED_FILESYSTEMS[self.fs_row.get_selected()]["id"]
         scheme = ["gpt", "mbr"][self.scheme_row.get_selected()]
@@ -110,9 +116,9 @@ class FormatView(Gtk.ScrolledWindow):
             return
         confirm_destructive_action(
             self._get_window(),
-            f"¿Formatear {path} como {fs_id.upper()}?",
-            f"Se perderán todos los archivos en {dev.display_name}.",
-            "Formatear",
+            _("Format {path} as {fs}?", path=path, fs=fs_id.upper()),
+            _("All files on {device} will be lost.", device=dev.display_name),
+            _("Format"),
             lambda: self._run_helper(args),
         )
 
@@ -120,7 +126,7 @@ class FormatView(Gtk.ScrolledWindow):
         dry = self.dry_run_row.get_active()
         dev = self.usb_group.get_selected_device()
         if not dev and not dry:
-            self.console.append_line("[AVISO] Conecta una unidad USB.")
+            self.console.append_line(_("[WARN] Connect a USB drive."))
             return
         mode = ["zero", "random", "dod3", "trim"][self.wipe_mode_row.get_selected()]
         path = dev.path if dev else "/dev/sdX_sim"
@@ -131,9 +137,9 @@ class FormatView(Gtk.ScrolledWindow):
             return
         confirm_destructive_action(
             self._get_window(),
-            "¿Ejecutar borrado seguro completo?",
-            f"Destruirá todos los datos de {dev.display_name} ({mode.upper()}).",
-            "Borrar ahora",
+            _("Execute full secure erase?"),
+            _("All data on {device} will be permanently destroyed ({mode}).", device=dev.display_name, mode=mode.upper()),
+            _("Erase Now"),
             lambda: self._run_helper(args),
         )
 
@@ -148,10 +154,10 @@ class FormatView(Gtk.ScrolledWindow):
 
             code, res, err = run_privileged_helper(args, on_event=_ev)
             if code == 0 and res and res.get("ok"):
-                self.console.set_progress(100.0, "Completado.", 0.0)
+                self.console.set_progress(100.0, _("Completed."), 0.0)
                 self.console.append_line(f"[OK] {res.get('data')}")
             else:
-                self.console.append_line(f"[ERROR] {err}")
+                self.console.append_line(_("[ERROR] {err}", err=err))
             GLib.idle_add(self.usb_group.refresh)
 
         threading.Thread(target=_worker, daemon=True).start()

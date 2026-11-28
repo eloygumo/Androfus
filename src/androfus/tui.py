@@ -15,6 +15,7 @@ from androfus import HOMEPAGE, __version__
 from androfus.cli_ui import USB_LOGO_LINES, _TerminalMenu
 from androfus.core.config import get_app_name
 from androfus.core.disks import list_usb_disks
+from androfus.core.i18n import tr as _
 from androfus.core.kernel_lab import list_usb_descriptors
 from androfus.core.serial_lab import list_serial_ports
 
@@ -47,76 +48,77 @@ TUI_CATEGORIES: tuple[TuiCategory, ...] = (
     TuiCategory(
         id="boot",
         key="1",
-        title="Grabación & MultiBoot",
+        title="Flashing & MultiBoot",
         tools=(
-            TuiTool("boot", "1", "Grabador ISO/IMG/RAW + Multi-USB", "ISO/IMG/RAW con descompresión (.gz/.xz/.zst/.zip), multi-USB, verificación y persistencia.", False),
-            TuiTool("boot", "2", "Instalador Windows 10/11 USB", "Esquema GPT/MBR, Split WIM (>4 GiB) automático y bypass TPM/RAM/SecureBoot Win11.", False),
-            TuiTool("boot", "3", "MultiBoot (GRUB2 & Ventoy)", "Importar/borrar ISOs, categorías, actualizar gestor, validar imagen y persistencia por distro.", False),
-            TuiTool("boot", "4", "Descargador Oficial Linux", "Descarga ISOs oficiales: Debian, Ubuntu, Mint, Fedora, Arch, Kali, Tails, Clonezilla.", False),
-            TuiTool("boot", "5", "Inspector de Imagen ISO/IMG", "Detecta familia SO, soporte UEFI/BIOS/Secure Boot, WIM >4 GiB y modo recomendado.", False),
+            TuiTool("boot", "1", "ISO/IMG/RAW + Multi-USB Flasher", "ISO/IMG/RAW with auto-decompression (.gz/.xz/.zst/.zip), Multi-USB, SHA-256 verify & persistence.", False),
+            TuiTool("boot", "2", "Windows 10/11 USB Installer", "GPT/MBR layout, automatic Split WIM (>4 GiB) & Win11 TPM/RAM/Secure Boot bypass.", False),
+            TuiTool("boot", "3", "MultiBoot (GRUB2 & Ventoy)", "Import/delete ISOs by category, update bootloader, validate images & per-distro persistence.", False),
+            TuiTool("boot", "4", "Official Linux ISO Downloader", "Download official ISOs: Debian, Ubuntu, Mint, Fedora, Arch, Kali, Tails, Clonezilla.", False),
+            TuiTool("boot", "5", "ISO / IMG Image Inspector", "Detect OS family, UEFI/BIOS/Secure Boot support, WIM >4 GiB & recommended mode.", False),
         ),
     ),
     TuiCategory(
         id="disks",
         key="2",
-        title="Particiones & Formateo",
+        title="Partitions & Format",
         tools=(
-            TuiTool("disks", "1", "Listar unidades USB seguras", "Lista únicamente USB/MMC extraíbles ocultando los discos internos con el SO.", True),
-            TuiTool("disks", "2", "Formateador USB (12 FS)", "FAT16, FAT32, exFAT, NTFS, EXT2/3/4, Btrfs, XFS, F2FS, UDF, Swap, clúster y wipe.", False),
-            TuiTool("disks", "3", "Borrado Seguro (Wipe / TRIM)", "Ceros, aleatorio CSPRNG, DoD 3-pasadas, TRIM hardware y triturador de espacio libre.", False),
-            TuiTool("disks", "4", "Gestor de Particiones", "Estilo GParted: mapa, tablas GPT/MBR, crear, redimensionar, etiqueta, UUID y flags.", False),
-            TuiTool("disks", "5", "Convertir GPT/MBR & Copiar", "Conversión segura entre GPT/MBR cuando es viable y copia bloque a bloque de particiones.", False),
+            TuiTool("disks", "1", "List Safe USB Drives", "List only removable USB/MMC drives while hiding internal OS/system disks.", True),
+            TuiTool("disks", "2", "USB Formatter (12 FS)", "FAT16, FAT32, exFAT, NTFS, EXT2/3/4, Btrfs, XFS, F2FS, UDF, Swap, cluster size & wipe.", False),
+            TuiTool("disks", "3", "Secure Erase (Wipe / TRIM)", "Zero-fill, CSPRNG random, DoD 3-pass, hardware TRIM & free-space shredder.", False),
+            TuiTool("disks", "4", "Partition Manager", "GParted style: layout map, GPT/MBR tables, create, resize, label, UUID & flags.", False),
+            TuiTool("disks", "5", "Convert GPT/MBR & Copy Part", "Safe GPT <-> MBR table conversion and block-by-block partition copy.", False),
         ),
     ),
     TuiCategory(
         id="diag",
         key="3",
-        title="Diagnóstico & Clonado",
+        title="Diagnostics & Cloning",
         tools=(
-            TuiTool("diag", "1", "Diagnóstico SMART y E/S", "Lectura SMART, temperatura, errores de entrada/salida, estabilidad y autodiagnóstico.", False),
-            TuiTool("diag", "2", "Bad-Sectors & USB Falso", "Escaneo de bloques defectuosos no destructivo y detección de capacidad falsificada.", False),
-            TuiTool("diag", "3", "Benchmarks (estilo KDiskMark)", "Lectura/escritura secuencial, 4K IOPS, latencia, historial y comparación de USBs.", False),
-            TuiTool("diag", "4", "Clonado, Rescate .map & Rsync", "USB a USB, imagen 1:1, clonado reanudable con errores de lectura y copia incremental.", False),
-            TuiTool("diag", "5", "Backup / Restaurar Tablas", "Respalda y restaura tablas de particiones GPT/MBR con sfdisk.", False),
-            TuiTool("diag", "6", "Recuperación y Reparación", "Carving por firmas, particiones perdidas, reparar FS/GPT/MBR e informe de rescate.", False),
+            TuiTool("diag", "1", "SMART & I/O Health Check", "SMART attributes, temperature, kernel I/O errors, stability jitter & auto-diagnosis.", False),
+            TuiTool("diag", "2", "Bad Sectors & Fake USB Test", "Non-destructive bad-sector read scan & counterfeit capacity wrap-around test.", False),
+            TuiTool("diag", "3", "Benchmarks (KDiskMark Style)", "Sequential read/write, random 4K IOPS, latency, history & device comparison.", False),
+            TuiTool("diag", "4", "Clone, Rescue .map & Rsync", "USB-to-USB, 1:1 image, error-tolerant resumable rescue clone & incremental rsync.", False),
+            TuiTool("diag", "5", "Backup / Restore PTable", "Backup and restore GPT/MBR partition tables using sfdisk.", False),
+            TuiTool("diag", "6", "Recovery & Repair Lab", "Signature file carving, lost partition scan, FS/GPT/MBR repair & recovery reports.", False),
         ),
     ),
     TuiCategory(
         id="security",
         key="4",
-        title="Inspector, Vault & Seguridad",
+        title="Inspector, Vault & Sec",
         tools=(
-            TuiTool("security", "1", "Inspector & Árbol USB", "VID:PID, fabricante, serie, versión USB, Mbps, bMaxPower, driver y árbol de hubs.", True),
-            TuiTool("security", "2", "Monitor Kernel & Tráfico R/W", "Eventos de conexión/desconexión del kernel (dmesg) y rendimiento instantáneo R/W.", True),
-            TuiTool("security", "3", "AndroVault Ultra (.avlt)", "Cifrado exclusivo de Androfus (Scrypt+PBKDF2+ChaCha20+AES-GCM) ilegible en Win/Android.", False),
-            TuiTool("security", "4", "Volúmenes Cifrados LUKS2", "Formatear, abrir y cerrar particiones USB cifradas con LUKS2 Argon2id.", False),
-            TuiTool("security", "5", "Política, USBGuard, ClamAV, GPG", "Lista autorizados/bloqueados, USBGuard, análisis ClamAV y verificación GPG.", False),
-            TuiTool("security", "6", "Vacuna, BadUSB, RO & Wi-Fi", "Vacuna Autorun.inf, heurística malware, guardia BadUSB HID, montaje RO y HTTP LAN.", False),
+            TuiTool("security", "1", "USB Inspector & Hub Tree", "VID:PID, vendor, serial, USB version, Mbps, bMaxPower, kernel driver & USB tree.", True),
+            TuiTool("security", "2", "Kernel Monitor & R/W Stats", "Kernel USB connect/disconnect events (dmesg) and live block read/write stats.", True),
+            TuiTool("security", "3", "AndroVault Ultra (.avlt)", "Exclusive Androfus encryption (Scrypt+PBKDF2+ChaCha20+AES-GCM) unreadable on Win/Android.", False),
+            TuiTool("security", "4", "LUKS2 Encrypted Volumes", "Format, unlock, and lock encrypted USB partitions with LUKS2 Argon2id.", False),
+            TuiTool("security", "5", "Policy, USBGuard, ClamAV, GPG", "Authorized/blocked VID:PID lists, USBGuard rules, ClamAV scan & GPG verification.", False),
+            TuiTool("security", "6", "Vaccine, BadUSB, RO & Wi-Fi", "autorun.inf vaccine, heuristic scan, BadUSB HID guard, Read-Only mount & LAN HTTP.", False),
         ),
     ),
     TuiCategory(
         id="storage",
         key="5",
-        title="Almacenamiento Avanzado",
+        title="Advanced Storage Tools",
         tools=(
-            TuiTool("storage", "1", "Visor Hex LBA & Comparador", "Inspector hexadecimal de sectores LBA/metadatos y comparador binario de imágenes.", False),
-            TuiTool("storage", "2", "Hashes MD5 / SHA-256 / SHA-512", "Generador y verificador criptográfico de integridad para archivos e imágenes.", False),
-            TuiTool("storage", "3", "Compresor / Recortador Imagen", "Comprimir .img/.iso en zstd, xz o gzip y recortar ceros finales (trim).", False),
-            TuiTool("storage", "4", "Analizador & Duplicados SHA256", "Desglose por categorías, carpetas mayores y detección exacta de duplicados.", False),
-            TuiTool("storage", "5", "Basura USB & Renombrado Lotes", "Limpiar .DS_Store/Thumbs.db/$RECYCLE.BIN y renombrar lotes de forma segura.", False),
+            TuiTool("storage", "1", "Hex LBA & Binary Comparator", "Hexadecimal LBA sector/metadata viewer and byte-by-byte binary image comparator.", False),
+            TuiTool("storage", "2", "MD5 / SHA-256 / SHA-512 Hashes", "Cryptographic integrity hash generator and verifier for files and images.", False),
+            TuiTool("storage", "3", "Image Shrinker / Compressor", "Compress .img/.iso as zstd, xz, gzip or trim trailing zero padding.", False),
+            TuiTool("storage", "4", "Space Analyzer & Duplicates", "Category breakdown, largest folders/files & exact SHA-256 duplicate finder.", False),
+            TuiTool("storage", "5", "USB Junk & Batch Renamer", "Clean .DS_Store/Thumbs.db/$RECYCLE.BIN and apply collision-safe batch renames.", False),
         ),
     ),
     TuiCategory(
         id="devmgmt",
         key="6",
-        title="UART, DevTools & Gestión",
+        title="UART, DevTools & Mgmt",
         tools=(
-            TuiTool("devmgmt", "1", "Puertos Serie UART USB", "Detecta adaptadores CH340, CP210x, FTDI y PL2303 conectados al sistema.", True),
-            TuiTool("devmgmt", "2", "ADB, Fastboot, APK, MTP & udev", "Gestiona dispositivos autorizados, extrae APKs, lista MTP y genera reglas udev.", False),
-            TuiTool("devmgmt", "3", "Exportar Informe Completo", "Informe en un clic de sistema, USB, política y Self-Test en PDF, JSON, CSV o TXT.", False),
-            TuiTool("devmgmt", "4", "System Self-Test & Auditoría", "Comprueba dependencias USB/parted/wimtools/smartctl/cryptsetup/adb.", True),
-            TuiTool("devmgmt", "5", "Ejecutor de Scripts Bash", "Presets seguros de mantenimiento o comandos bash como usuario normal.", False),
-            TuiTool("devmgmt", "6", "Cambiar Nombre de la App", "Personaliza el título/marca mostrado en la interfaz gráfica, TUI e informes.", False),
+            TuiTool("devmgmt", "1", "USB Serial UART Ports", "Detect CH340, CP210x, FTDI, and PL2303 USB-to-Serial adapters.", True),
+            TuiTool("devmgmt", "2", "ADB, Fastboot, APK, MTP & udev", "Manage authorized devices, extract APKs, inspect MTP mounts & generate udev rules.", False),
+            TuiTool("devmgmt", "3", "Export 1-Click Report", "Generate full USB, hardware, policy & Self-Test report in PDF, JSON, CSV, or TXT.", False),
+            TuiTool("devmgmt", "4", "System Self-Test & Audit", "Verify USB/parted/wimtools/smartctl/cryptsetup/adb tool availability.", True),
+            TuiTool("devmgmt", "5", "Safe Bash Script Runner", "Execute built-in USB maintenance presets or custom bash commands as user.", False),
+            TuiTool("devmgmt", "6", "Rename Application / Branding", "Customize suite title displayed across GUI, TUI, and exported reports.", False),
+            TuiTool("devmgmt", "7", "Interface Language (Auto/EN/ES)", "Switch between Automatic (System — English default), English, or Spanish.", False),
         ),
     ),
 )
@@ -132,22 +134,28 @@ class TuiState:
     usb_count: int = 0
     bus_usb_count: int = 0
     uart_count: int = 0
-    output_title: str = "WORKSPACE OUTPUT"
-    output_lines: list[str] = field(
-        default_factory=lambda: [
-            f"Welcome to {get_app_name()} — USB Engineering Suite!",
-            "Navigate categories (1-6 or ↑/↓), press Tab/←/→ to switch panes, and Enter to execute.",
-            "",
-            "• 15 USB Engineering Modules: Multi-USB Flash, MultiBoot (GRUB2/Ventoy), GParted-style Partitioner,",
-            "  12-FS Format, SMART, KDiskMark Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & Reports.",
-            "• Customize suite name anytime in Category 6 -> Cambiar Nombre de la App, or --set-name.",
-            f"• GitHub: {HOMEPAGE}",
-        ]
-    )
-    status_msg: str = "Ready — Protected by Polkit (pkexec)."
+    output_title: str = ""
+    output_lines: list[str] = field(default_factory=list)
+    status_msg: str = ""
     show_help_overlay: bool = False
     should_exit: bool = False
     launch_gui: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.output_title:
+            self.output_title = _("WORKSPACE OUTPUT")
+        if not self.status_msg:
+            self.status_msg = _("Ready — Protected by Polkit (pkexec).")
+        if not self.output_lines:
+            self.output_lines = [
+                _("Welcome to {name} — USB Engineering Suite!", name=get_app_name()),
+                _("Navigate categories (1-6 or ↑/↓), press Tab/←/→ to switch panes, and Enter to execute."),
+                "",
+                _("• 15 USB Engineering Modules: Multi-USB Flash, MultiBoot (GRUB2/Ventoy), GParted-style Partitioner,"),
+                _("  12-FS Format, SMART, KDiskMark Benchmarks, Cloning, Recovery, AndroVault Ultra, LUKS2, UART & Reports."),
+                _("• Customize app branding or language anytime in Category 6 (--set-name / --lang)."),
+                f"• GitHub: {HOMEPAGE}",
+            ]
 
     @property
     def active_category(self) -> TuiCategory:
@@ -193,10 +201,11 @@ def run_inline_tool(state: TuiState, tool: TuiTool) -> None:
         combined = f"{combined.rstrip()}\n[STDERR]\n{err_txt}" if combined.strip() else err_txt
 
     lines = [ln.rstrip() for ln in combined.splitlines()]
-    state.output_title = f"OUTPUT — {tool.title}"
-    state.output_lines = lines or ["(sin salida)"]
+    t_title = _(tool.title)
+    state.output_title = _("OUTPUT — {title}", title=t_title)
+    state.output_lines = lines or [_("(no output)")]
     state.output_scroll = 0
-    state.status_msg = f"Completed: {tool.title} ({len(state.output_lines)} lines)"
+    state.status_msg = _("Completed: {title} ({cnt} lines)", title=t_title, cnt=len(state.output_lines))
 
 
 def _safe_addstr(win: Any, y: int, x: int, text: str, attr: int = 0) -> None:
@@ -256,11 +265,11 @@ def _init_colors() -> dict[str, int]:
         if curses.has_colors():
             curses.start_color()
             curses.use_default_colors()
-            curses.init_pair(1, curses.COLOR_GREEN, -1)       # Restrained emerald accent (logo/headings)
-            curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_WHITE)  # Clean cfdisk top/bottom bars
-            curses.init_pair(3, curses.COLOR_WHITE, -1)       # Primary neutral text & frames
-            curses.init_pair(4, curses.COLOR_BLACK, curses.COLOR_GREEN)  # Focused row highlight
-            curses.init_pair(5, curses.COLOR_YELLOW, -1)      # Interactive hint
+            curses.init_pair(1, curses.COLOR_GREEN, -1)
+            curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_WHITE)
+            curses.init_pair(3, curses.COLOR_WHITE, -1)
+            curses.init_pair(4, curses.COLOR_BLACK, curses.COLOR_GREEN)
+            curses.init_pair(5, curses.COLOR_YELLOW, -1)
             attrs = {
                 "accent": curses.color_pair(1) | curses.A_BOLD,
                 "green": curses.color_pair(1) | curses.A_BOLD,
@@ -297,20 +306,20 @@ def _render_help_overlay(win: Any, h: int, w: int, attrs: dict[str, int]) -> Non
     ox = (w - box_w) // 2
     for row in range(oy, oy + box_h):
         _safe_addstr(win, row, ox, " " * box_w, attrs["text"])
-    _draw_box(win, oy, ox, box_h, box_w, f"{get_app_name().upper()} — SHORTCUTS", attrs["border_focus"], attrs["accent"])
+    _draw_box(win, oy, ox, box_h, box_w, _("{name} — SHORTCUTS", name=get_app_name().upper()), attrs["border_focus"], attrs["accent"])
     help_lines = [
-        "↑ / ↓  (or k / j)  : Move selection in active pane / scroll output",
-        "Tab / ← / →        : Switch focus (Categories -> Tools -> Output)",
-        "1 - 6              : Jump directly to category 1..6",
-        "Enter              : Open category / Run selected tool",
-        "PgUp / PgDn        : Scroll live output pane anytime",
-        "r                  : Refresh USB & UART hardware counters",
-        "g                  : Switch to GTK4 / Libadwaita Desktop GUI",
-        "h  (or ?)          : Toggle this help overlay",
-        "q  (or Esc)        : Quit Androfus TUI",
+        _("↑ / ↓  (or k / j)  : Move selection in active pane / scroll output"),
+        _("Tab / ← / →        : Switch focus (Categories -> Tools -> Output)"),
+        _("1 - 6              : Jump directly to category 1..6"),
+        _("Enter              : Open category / Run selected tool"),
+        _("PgUp / PgDn        : Scroll live output pane anytime"),
+        _("r                  : Refresh USB & UART hardware counters"),
+        _("g                  : Switch to GTK4 / Libadwaita Desktop GUI"),
+        _("h  (or ?)          : Toggle this help overlay"),
+        _("q  (or Esc)        : Quit TUI"),
         "",
-        "CLI flags: androfus help | --list-usb | --report out.pdf | --set-name NAME",
-        "Press any key to close this help window...",
+        _("CLI flags: androfus help | --lang auto|en|es | --report out.pdf"),
+        _("Press any key to close this help window..."),
     ]
     for i, line in enumerate(help_lines[: box_h - 3]):
         _safe_addstr(win, oy + 2 + i, ox + 2, line[: box_w - 4], attrs["text"] if i < 9 else attrs["accent"])
@@ -322,13 +331,13 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
     h, w = win.getmaxyx()
 
     if h < 16 or w < 56:
-        msg = "Terminal too small (need >= 56x16). Resize or press 'q' to quit."
+        msg = _("Terminal too small (need >= 56x16). Resize or press 'q' to quit.")
         _safe_addstr(win, max(0, h // 2), max(0, (w - len(msg)) // 2), msg, attrs["warn"])
         win.refresh()
         return
 
     app_title = get_app_name().upper()
-    left_hdr = f" {app_title} v{__version__}  —  USB Engineering Suite"
+    left_hdr = f" {app_title} v{__version__}  —  " + _("USB Engineering Suite")
     right_hdr = f"[USBs: {state.usb_count}]  [Bus: {state.bus_usb_count}]  [UART: {state.uart_count}] "
     gap = max(1, w - len(left_hdr) - len(right_hdr))
     top_bar = (left_hdr + (" " * gap) + right_hdr)[:w]
@@ -341,7 +350,7 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
     right_w = w - left_w
 
     cat_h = min(9, max(8, body_h // 3))
-    cat_title = "CATEGORIES [1-6]" + (" *" if state.focus == "categories" else "")
+    cat_title = _("CATEGORIES [1-6]") + (" *" if state.focus == "categories" else "")
     _draw_box(
         win,
         body_y,
@@ -359,7 +368,7 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
         marker = "▸" if is_sel else " "
         cnt = f"({len(cat.tools)})"
         inner_w = left_w - 2
-        left_txt = f"{marker} {cat.key}. {cat.title}"
+        left_txt = f"{marker} {cat.key}. {_(cat.title)}"
         pad = max(1, inner_w - len(left_txt) - len(cnt) - 1)
         row_str = f"{left_txt}{' ' * pad}{cnt} "[:inner_w].ljust(inner_w)
         if is_sel and state.focus == "categories":
@@ -372,7 +381,8 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
 
     tools_y = body_y + cat_h
     tools_h = body_h - cat_h
-    tools_title = f"{state.active_category.title.upper()}" + (" *" if state.focus == "tools" else "")
+    active_cat_title = _(state.active_category.title).upper()
+    tools_title = active_cat_title + (" *" if state.focus == "tools" else "")
     _draw_box(
         win,
         tools_y,
@@ -395,7 +405,7 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
         is_sel = t_idx == state.tool_idx
         marker = "▸" if is_sel else " "
         badge = "•" if tool.inline else "›"
-        txt = f"{marker} {badge} {tool.title}"[:inner_w].ljust(inner_w)
+        txt = f"{marker} {badge} {_(tool.title)}"[:inner_w].ljust(inner_w)
         if is_sel and state.focus == "tools":
             attr = attrs["highlight"]
         elif is_sel:
@@ -404,7 +414,7 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
             attr = attrs["text"]
         _safe_addstr(win, tools_y + 1 + row_offset, 1, txt, attr)
 
-    ws_title = f"{state.active_category.title.upper()} — WORKSPACE" + (" *" if state.focus == "output" else "")
+    ws_title = _("{cat} — WORKSPACE", cat=active_cat_title) + (" *" if state.focus == "output" else "")
     _draw_box(
         win,
         body_y,
@@ -417,6 +427,8 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
     )
     r_inner = right_w - 2
     tool = state.active_tool
+    tool_title_tr = _(tool.title)
+    tool_desc_tr = _(tool.description)
     show_logo = right_w >= 56 and h >= 24
 
     if show_logo:
@@ -427,23 +439,23 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
         for i, l_line in enumerate(USB_LOGO_LINES):
             _safe_addstr(win, body_y + 1 + i, right_x + 2, l_line, attrs["green"])
 
-        _safe_addstr(win, body_y + 1, desc_x, tool.title[:desc_w], attrs["accent"])
-        mode_txt = "[Instant Output — runs inline]" if tool.inline else "[Interactive / Polkit — press Enter]"
+        _safe_addstr(win, body_y + 1, desc_x, tool_title_tr[:desc_w], attrs["accent"])
+        mode_txt = _("[Instant Output — runs inline]") if tool.inline else _("[Interactive / Polkit — press Enter]")
         mode_attr = attrs["dim"] if tool.inline else attrs["warn"]
         _safe_addstr(win, body_y + 2, desc_x, mode_txt[:desc_w], mode_attr)
 
-        wrapped = textwrap.wrap(tool.description, width=desc_w) or [""]
+        wrapped = textwrap.wrap(tool_desc_tr, width=desc_w) or [""]
         for wi, wline in enumerate(wrapped[:4]):
             _safe_addstr(win, body_y + 4 + wi, desc_x, wline, attrs["text"])
 
-        _safe_addstr(win, body_y + 9, desc_x, f"Status: {state.status_msg}"[:desc_w], attrs["dim"])
-        _safe_addstr(win, body_y + 11, desc_x, "Polkit Guard: OS & internal NVMe/SATA blocked."[:desc_w], attrs["dim"])
+        _safe_addstr(win, body_y + 9, desc_x, _("Status: {msg}", msg=state.status_msg)[:desc_w], attrs["dim"])
+        _safe_addstr(win, body_y + 11, desc_x, _("Polkit Guard: OS & internal NVMe/SATA blocked.")[:desc_w], attrs["dim"])
     else:
         detail_h = 5
-        _safe_addstr(win, body_y + 1, right_x + 2, tool.title[: r_inner - 2], attrs["accent"])
-        mode_txt = "[Instant]" if tool.inline else "[Interactive/Polkit]"
+        _safe_addstr(win, body_y + 1, right_x + 2, tool_title_tr[: r_inner - 2], attrs["accent"])
+        mode_txt = _("[Instant]") if tool.inline else _("[Interactive/Polkit]")
         _safe_addstr(win, body_y + 2, right_x + 2, mode_txt[: r_inner - 2], attrs["dim"])
-        wrapped = textwrap.wrap(tool.description, width=max(10, r_inner - 2)) or [""]
+        wrapped = textwrap.wrap(tool_desc_tr, width=max(10, r_inner - 2)) or [""]
         for wi, wline in enumerate(wrapped[:2]):
             _safe_addstr(win, body_y + 3 + wi, right_x + 2, wline, attrs["text"])
 
@@ -473,8 +485,8 @@ def render_tui(win: Any, state: TuiState, attrs: dict[str, int]) -> None:
                 break
             _safe_addstr(win, out_y + i, right_x + 2, wrapped_out[line_idx][:wrap_w], attrs["text"])
 
-    cmd_full = " [↑/↓] Move  [Tab/←/→] Pane  [Enter] Run  [1-6] Cat  [PgUp/Dn] Scroll  [r] Ref  [h] Help  [g] GUI  [q] Quit "
-    cmd_compact = " [↑/↓] Move  [Tab] Pane  [Enter] Run  [1-6] Cat  [h] Help  [g] GUI  [q] Quit "
+    cmd_full = _(" [↑/↓] Move  [Tab/←/→] Pane  [Enter] Run  [1-6] Cat  [PgUp/Dn] Scroll  [r] Ref  [h] Help  [g] GUI  [q] Quit ")
+    cmd_compact = _(" [↑/↓] Move  [Tab] Pane  [Enter] Run  [1-6] Cat  [h] Help  [g] GUI  [q] Quit ")
     cmd_bar = cmd_full if w >= len(cmd_full) + 1 else cmd_compact
     _safe_addstr(win, h - 1, 0, cmd_bar[: max(0, w - 1)].ljust(max(0, w - 1)), attrs["bar"])
 
@@ -505,7 +517,7 @@ def handle_key(state: TuiState, ch: int) -> str | None:
 
     if ch in (ord("r"), ord("R")):
         refresh_hardware_counts(state)
-        state.status_msg = f"Refreshed: {state.usb_count} USB(s), {state.uart_count} UART(s)."
+        state.status_msg = _("Refreshed: {u} USB(s), {s} UART(s).", u=state.usb_count, s=state.uart_count)
         return None
 
     if ord("1") <= ch <= ord("6"):
@@ -515,7 +527,7 @@ def handle_key(state: TuiState, ch: int) -> str | None:
             state.tool_idx = 0
             state.tool_scroll = 0
             state.focus = "tools"
-            state.status_msg = f"Category: {state.active_category.title}"
+            state.status_msg = _("Category: {cat}", cat=_(state.active_category.title))
         return None
 
     panes = ("categories", "tools", "output")
@@ -574,21 +586,23 @@ def handle_key(state: TuiState, ch: int) -> str | None:
 def _run_external_tool_suspended(stdscr: Any, state: TuiState, tool: TuiTool) -> None:
     """Temporarily leave curses to run an interactive / Polkit tool, then return cleanly."""
     curses.endwin()
-    print(f"\n\033[1;32m══ {get_app_name()} :: {tool.title} ══════════════════════════════\033[0m")
-    print(f"\033[2;37m{tool.description}\033[0m\n")
+    t_title = _(tool.title)
+    t_desc = _(tool.description)
+    print(f"\n\033[1;32m══ {get_app_name()} :: {t_title} ══════════════════════════════\033[0m")
+    print(f"\033[2;37m{t_desc}\033[0m\n")
     menu = _TerminalMenu(input_fn=input, output=sys.stdout)
     try:
         menu.run_tool(tool.category_id, tool.tool_key)
-        state.status_msg = f"Finished: {tool.title}"
+        state.status_msg = _("Finished: {title}", title=t_title)
     except (KeyboardInterrupt, EOFError):
-        print("\nCancelled.")
-        state.status_msg = f"Cancelled: {tool.title}"
+        print("\n" + _("Cancelled."))
+        state.status_msg = _("Cancelled: {title}", title=t_title)
     except Exception as exc:  # noqa: BLE001
         print(f"\n\033[1;31m[ERROR] {exc}\033[0m")
-        state.status_msg = f"Error in {tool.title}: {exc}"
+        state.status_msg = _("Error in {title}: {err}", title=t_title, err=exc)
 
     try:
-        input("\n\033[1;32mPress Enter to return to TUI...\033[0m")
+        input("\n\033[1;32m" + _("Press Enter to return to TUI...") + "\033[0m")
     except (KeyboardInterrupt, EOFError):
         pass
 

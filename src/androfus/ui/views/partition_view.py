@@ -12,6 +12,7 @@ from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
 from androfus.core.disk_lab import SUPPORTED_FILESYSTEMS  # noqa: E402
 from androfus.core.disks import format_bytes  # noqa: E402
+from androfus.core.i18n import tr as _  # noqa: E402
 from androfus.core.partition_lab import PartitionSegment, inspect_disk_partitions, validate_partition_fs  # noqa: E402
 from androfus.core.privileged import run_privileged_helper  # noqa: E402
 from androfus.ui.widgets import ConsoleProgressBox, UsbSelectorGroup, confirm_destructive_action  # noqa: E402
@@ -47,17 +48,16 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         clamp.set_child(root)
         self.set_child(clamp)
 
-        self.usb_group = UsbSelectorGroup(title="Unidad USB externa")
+        self.usb_group = UsbSelectorGroup(title=_("External USB Drive"))
         self.usb_group.combo_row.connect("notify::selected", lambda *_: self._on_inspect())
         root.append(self.usb_group)
 
-        # GParted-style Cairo Visual Bar Card
         map_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         map_card.add_css_class("androfus-card")
         hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self.map_title = Gtk.Label(label="Mapa visual de particiones (estilo GParted)", xalign=0.0, hexpand=True)
+        self.map_title = Gtk.Label(label=_("Visual Partition Map (GParted Style)"), xalign=0.0, hexpand=True)
         self.map_title.add_css_class("heading")
-        insp_btn = Gtk.Button(label="Actualizar mapa")
+        insp_btn = Gtk.Button(label=_("Refresh Map"))
         insp_btn.connect("clicked", lambda *_: self._on_inspect())
         hdr.append(self.map_title)
         hdr.append(insp_btn)
@@ -68,21 +68,19 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         map_card.append(self.drawing_area)
         root.append(map_card)
 
-        # Operations
-        ops = Adw.PreferencesGroup(title="Operaciones de tabla y particiones")
-        self.part_num_row = Adw.EntryRow(title="Nº de partición objetivo (ej: 1)")
+        ops = Adw.PreferencesGroup(title=_("Partition Table & Partition Operations"))
+        self.part_num_row = Adw.EntryRow(title=_("Target partition number (e.g. 1)"))
         self.part_num_row.set_text("1")
         ops.add(self.part_num_row)
 
-        # Create / Convert table
-        tbl_row = Adw.ActionRow(title="Tabla de particiones (GPT / MBR)")
+        tbl_row = Adw.ActionRow(title=_("Partition table (GPT / MBR)"))
         tbl_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         tbl_box.set_valign(Gtk.Align.CENTER)
         for lbl, args in [
-            ("Nueva GPT", ("partition-table", "--scheme", "gpt")),
-            ("Nueva MBR", ("partition-table", "--scheme", "mbr")),
-            ("Convertir a GPT", ("partition-convert", "--target", "gpt")),
-            ("Convertir a MBR", ("partition-convert", "--target", "mbr")),
+            (_("New GPT"), ("partition-table", "--scheme", "gpt")),
+            (_("New MBR"), ("partition-table", "--scheme", "mbr")),
+            (_("Convert to GPT"), ("partition-convert", "--target", "gpt")),
+            (_("Convert to MBR"), ("partition-convert", "--target", "mbr")),
         ]:
             b = Gtk.Button(label=lbl)
             b.connect("clicked", lambda _b, a=args: self._exec_usb_op(list(a), destructive=("table" in a[0])))
@@ -90,16 +88,15 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         tbl_row.add_suffix(tbl_box)
         ops.add(tbl_row)
 
-        # Add / Delete / Resize
         fs_names = [f["id"] for f in SUPPORTED_FILESYSTEMS]
-        self.add_fs_row = Adw.ComboRow(title="Sistema al añadir partición", model=Gtk.StringList.new(fs_names))
-        self.add_range_row = Adw.EntryRow(title="Rango inicio/fin (ej: 1MiB 100%)")
+        self.add_fs_row = Adw.ComboRow(title=_("Filesystem for new partition"), model=Gtk.StringList.new(fs_names))
+        self.add_range_row = Adw.EntryRow(title=_("Start / End range (e.g. 1MiB 100%)"))
         self.add_range_row.set_text("1MiB 100%")
-        add_btn = Gtk.Button(label="Crear partición")
+        add_btn = Gtk.Button(label=_("Create Partition"))
         add_btn.set_valign(Gtk.Align.CENTER)
         add_btn.add_css_class("suggested-action")
         add_btn.connect("clicked", self._on_add_part)
-        del_btn = Gtk.Button(label="Eliminar nº")
+        del_btn = Gtk.Button(label=_("Delete #"))
         del_btn.set_valign(Gtk.Align.CENTER)
         del_btn.add_css_class("destructive-action")
         del_btn.connect("clicked", self._on_delete_part)
@@ -108,64 +105,61 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         ops.add(self.add_fs_row)
         ops.add(self.add_range_row)
 
-        self.resize_end_row = Adw.EntryRow(title="Redimensionar partición nº hasta (ej: 4000MiB o 100%)")
+        self.resize_end_row = Adw.EntryRow(title=_("Resize partition # to end (e.g. 4000MiB or 100%)"))
         self.resize_end_row.set_text("100%")
-        res_btn = Gtk.Button(label="Redimensionar")
+        res_btn = Gtk.Button(label=_("Resize"))
         res_btn.set_valign(Gtk.Align.CENTER)
         res_btn.connect("clicked", self._on_resize)
         self.resize_end_row.add_suffix(res_btn)
         ops.add(self.resize_end_row)
 
-        # Label & UUID
-        self.label_edit_row = Adw.EntryRow(title="Cambiar etiqueta de partición nº")
+        self.label_edit_row = Adw.EntryRow(title=_("Change label of partition #"))
         self.label_edit_row.set_text("USB_DATA")
-        lbl_btn = Gtk.Button(label="Aplicar etiqueta")
+        lbl_btn = Gtk.Button(label=_("Apply Label"))
         lbl_btn.set_valign(Gtk.Align.CENTER)
         lbl_btn.connect("clicked", self._on_set_label)
-        uuid_btn = Gtk.Button(label="Nuevo UUID")
+        uuid_btn = Gtk.Button(label=_("New UUID"))
         uuid_btn.set_valign(Gtk.Align.CENTER)
         uuid_btn.connect("clicked", self._on_set_uuid)
         self.label_edit_row.add_suffix(lbl_btn)
         self.label_edit_row.add_suffix(uuid_btn)
         ops.add(self.label_edit_row)
 
-        # Flags & Mount/Unmount
-        self.flag_row = Adw.ComboRow(title="Gestionar flag", model=Gtk.StringList.new(["boot", "esp", "lba", "hidden", "msftdata"]))
+        self.flag_row = Adw.ComboRow(title=_("Manage partition flag"), model=Gtk.StringList.new(["boot", "esp", "lba", "hidden", "msftdata"]))
         f_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         f_box.set_valign(Gtk.Align.CENTER)
-        f_on = Gtk.Button(label="Activar flag")
+        f_on = Gtk.Button(label=_("Enable Flag"))
         f_on.connect("clicked", lambda *_: self._on_flag(True))
-        f_off = Gtk.Button(label="Quitar flag")
+        f_off = Gtk.Button(label=_("Clear Flag"))
         f_off.connect("clicked", lambda *_: self._on_flag(False))
         f_box.append(f_on)
         f_box.append(f_off)
         self.flag_row.add_suffix(f_box)
         ops.add(self.flag_row)
 
-        mnt_row = Adw.ActionRow(title="Montar / Desmontar partición nº en /mnt/androfus_part")
+        mnt_row = Adw.ActionRow(title=_("Mount / Unmount partition # at /mnt/androfus_part"))
         m_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         m_box.set_valign(Gtk.Align.CENTER)
-        b_m = Gtk.Button(label="Montar")
+        b_m = Gtk.Button(label=_("Mount"))
         b_m.connect("clicked", self._on_mount)
-        b_u = Gtk.Button(label="Desmontar")
+        b_u = Gtk.Button(label=_("Unmount"))
         b_u.connect("clicked", self._on_unmount)
         m_box.append(b_m)
         m_box.append(b_u)
         mnt_row.add_suffix(m_box)
         ops.add(mnt_row)
 
-        self.dry_row = Adw.SwitchRow(title="Modo simulación (--dry-run)", active=False)
+        self.dry_row = Adw.SwitchRow(title=_("Simulation mode (--dry-run)"), active=False)
         ops.add(self.dry_row)
         root.append(ops)
 
-        self.console = ConsoleProgressBox(title="Detalles de particiones")
+        self.console = ConsoleProgressBox(title=_("Partition Details"))
         root.append(self.console)
         self._on_inspect()
 
     def _draw_partition_bar(self, _area: Gtk.DrawingArea, cr, width: int, height: int) -> None:
         if width <= 4 or height <= 4:
             return
-        # Background
         cr.set_source_rgb(0.09, 0.11, 0.14)
         cr.rectangle(0, 0, width, height)
         cr.fill()
@@ -173,7 +167,7 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         if not self._segments or self._total_bytes <= 0:
             cr.set_source_rgb(0.55, 0.58, 0.62)
             cr.move_to(12, height / 2 + 4)
-            cr.show_text("Conecta un USB para visualizar su mapa de particiones")
+            cr.show_text(_("Connect a USB drive to visualize its partition map"))
             return
 
         x_cur = 2.0
@@ -187,7 +181,7 @@ class PartitionManagerView(Gtk.ScrolledWindow):
             cr.rectangle(x_cur, 4, max(4.0, seg_w - 2), height - 8)
             cr.fill()
             cr.set_source_rgb(0.95, 0.97, 0.99)
-            label_txt = f"#{seg.number} {seg.fstype}" if seg.number else "Sin asignar"
+            label_txt = f"#{seg.number} {seg.fstype}" if seg.number else _("Unallocated")
             if seg_w > 70:
                 cr.move_to(x_cur + 6, height / 2 - 2)
                 cr.show_text(label_txt[:18])
@@ -206,14 +200,14 @@ class PartitionManagerView(Gtk.ScrolledWindow):
             rep = inspect_disk_partitions(dev.path)
             self._segments = rep.segments
             self._total_bytes = max(1, dev.size_bytes)
-            self.map_title.set_label(f"{dev.path} — Tabla: {rep.table_type} ({format_bytes(dev.size_bytes)})")
+            self.map_title.set_label(_("{path} — Table: {tbl} ({size})", path=dev.path, tbl=rep.table_type, size=format_bytes(dev.size_bytes)))
             self.console.append_line(rep.raw_summary)
             for p in dev.partitions:
                 ok, det = validate_partition_fs(p.path)
                 self.console.append_line(f"  [{'OK' if ok else 'INFO'}] {det}")
             self.drawing_area.queue_draw()
         except Exception as exc:  # noqa: BLE001
-            self.console.append_line(f"[ERROR] {exc}")
+            self.console.append_line(_("[ERROR] {err}", err=exc))
 
     def _part_num(self) -> str:
         raw = self.part_num_row.get_text().strip()
@@ -223,7 +217,7 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         dry = self.dry_row.get_active()
         dev = self.usb_group.get_selected_device()
         if not dev and not dry:
-            self.console.append_line("[AVISO] Conecta un USB primero.")
+            self.console.append_line(_("[WARN] Connect a USB drive first."))
             return
         dev_path = dev.path if dev else "/dev/sdX_sim"
         args = [extra_args[0], "--device", dev_path, *extra_args[1:]]
@@ -234,9 +228,9 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         if destructive:
             confirm_destructive_action(
                 self._get_window(),
-                "Confirmar modificación de particiones",
-                f"Operación '{extra_args[0]}' sobre {dev_path}. Revisa que no afecte datos necesarios.",
-                "Continuar",
+                _("Confirm Partition Modification"),
+                _("Operation '{op}' on {path}. Ensure no needed data is affected.", op=extra_args[0], path=dev_path),
+                _("Continue"),
                 lambda: self._run_helper(args),
             )
         else:
@@ -249,10 +243,10 @@ class PartitionManagerView(Gtk.ScrolledWindow):
         def _worker() -> None:
             code, res, err = run_privileged_helper(args)
             if code == 0 and res and res.get("ok"):
-                self.console.set_progress(100.0, "Operación completada.", 0.0)
+                self.console.set_progress(100.0, _("Operation completed."), 0.0)
                 self.console.append_line(f"[OK] {res.get('data')}")
             else:
-                self.console.append_line(f"[ERROR] {err}")
+                self.console.append_line(_("[ERROR] {err}", err=err))
             GLib.idle_add(self._refresh_all)
 
         threading.Thread(target=_worker, daemon=True).start()

@@ -43,7 +43,7 @@ def run_privileged_helper(
     if needs_elevation:
         pkexec = shutil.which("pkexec")
         if not pkexec:
-            return 127, None, "No se encontró 'pkexec' (instala polkitd)."
+            return 127, None, "'pkexec' not found (install polkitd)."
         cmd.append(pkexec)
     cmd.extend(helper_cmd)
     cmd.extend(subcommand_args)
@@ -88,7 +88,7 @@ def run_privileged_helper(
     stderr_text = proc.stderr.read().strip() if proc.stderr else ""
     code = proc.wait()
     if code == 126:
-        return code, None, "Autorización cancelada por el usuario (Polkit)."
+        return code, None, "Authentication cancelled by user (Polkit)."
     if code != 0 and not stderr_text and last_result and last_result.get("error"):
         stderr_text = str(last_result["error"])
     return code, last_result, stderr_text or "\n".join(raw_lines)

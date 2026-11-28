@@ -184,7 +184,7 @@ class SerialSession:
         elif self._fd is not None:
             os.write(self._fd, payload)
         else:
-            raise RuntimeError("La sesión serial no está abierta.")
+            raise RuntimeError("Serial session is not open.")
         self.session_log.append(f"> {payload.decode('utf-8', errors='replace')}")
 
     def export_session_log(self, out_path: str) -> str:

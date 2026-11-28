@@ -16,7 +16,7 @@ class TaskRecord:
     name: str
     status: str = "QUEUED"  # QUEUED | RUNNING | DONE | ERROR
     percent: float = 0.0
-    message: str = "En cola…"
+    message: str = "Queued…"
     started_at: str = ""
     finished_at: str = ""
     error: str = ""
@@ -69,7 +69,7 @@ class TaskQueueManager:
             with self._lock:
                 rec.status = "RUNNING"
                 rec.started_at = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
-                rec.message = "Ejecutando…"
+                rec.message = "Running…"
             self._notify()
             try:
                 fn(_progress)
@@ -77,8 +77,8 @@ class TaskQueueManager:
                     rec.status = "DONE"
                     rec.percent = 100.0
                     rec.finished_at = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
-                    if rec.message == "Ejecutando…":
-                        rec.message = "Completado"
+                    if rec.message == "Running…":
+                        rec.message = "Completed"
             except Exception as exc:  # noqa: BLE001
                 with self._lock:
                     rec.status = "ERROR"

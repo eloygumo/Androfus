@@ -38,7 +38,7 @@ def carve_recoverable_files(
 ) -> list[CarvedFile]:
     """Scan a disk image or USB block device for deleted files by binary header/footer signatures."""
     if not os.path.exists(source_path):
-        raise FileNotFoundError(f"Origen no encontrado: {source_path}")
+        raise FileNotFoundError(f"Source not found: {source_path}")
     limit = max(1, int(max_mb)) * 1024 * 1024
 
     with open(source_path, "rb") as fh:
@@ -88,7 +88,7 @@ def carve_recoverable_files(
 def scan_lost_partitions(source_path: str, max_mb: int = 32) -> list[dict[str, object]]:
     """Scan raw sectors for lost FAT32, NTFS, exFAT, ext4, or GPT backup headers."""
     if not os.path.exists(source_path):
-        raise FileNotFoundError(f"Origen no encontrado: {source_path}")
+        raise FileNotFoundError(f"Source not found: {source_path}")
     limit = max(1, int(max_mb)) * 1024 * 1024
     findings: list[dict[str, object]] = []
     sector_size = 512
@@ -141,7 +141,7 @@ def repair_gpt_table(device_path: str, dry_run: bool = False) -> dict[str, objec
     unmount_device_partitions(device_path)
     sgdisk = shutil.which("sgdisk", path=system_env()["PATH"])
     if not sgdisk:
-        raise FileNotFoundError("Instala 'gdisk' para reparar cabeceras GPT: sudo apt install gdisk")
+        raise FileNotFoundError("Install 'gdisk' to repair GPT headers: sudo apt install gdisk")
     proc = subprocess.run([sgdisk, "-e", device_path], capture_output=True, text=True, env=system_env(), check=True)
     return {"dry_run": False, "device": device_path, "output": proc.stdout.strip()}
 

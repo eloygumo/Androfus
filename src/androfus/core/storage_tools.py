@@ -9,12 +9,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 CATEGORY_EXTENSIONS: dict[str, set[str]] = {
-    "ISOs / Imágenes": {".iso", ".img", ".raw", ".bin", ".wim", ".esd", ".swm"},
-    "Vídeos": {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv"},
+    "ISOs / Images": {".iso", ".img", ".raw", ".bin", ".wim", ".esd", ".swm"},
+    "Videos": {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv"},
     "Audio": {".mp3", ".flac", ".wav", ".ogg", ".m4a", ".opus"},
-    "Documentos": {".pdf", ".txt", ".md", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".json", ".xml"},
-    "Comprimidos": {".zip", ".tar", ".gz", ".xz", ".zst", ".7z", ".rar", ".deb", ".rpm"},
-    "Imágenes": {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"},
+    "Documents": {".pdf", ".txt", ".md", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".json", ".xml"},
+    "Archives": {".zip", ".tar", ".gz", ".xz", ".zst", ".7z", ".rar", ".deb", ".rpm"},
+    "Pictures": {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".bmp"},
 }
 
 JUNK_NAMES = frozenset({
@@ -64,7 +64,7 @@ def _classify_extension(filename: str) -> str:
 def analyze_storage(root_path: str) -> StorageReport:
     """Scan `root_path` for category breakdown, largest folders, and largest files."""
     if not os.path.isdir(root_path):
-        raise FileNotFoundError(f"Carpeta no encontrada: {root_path}")
+        raise FileNotFoundError(f"Folder not found: {root_path}")
 
     total_bytes = 0
     file_count = 0
@@ -85,7 +85,7 @@ def analyze_storage(root_path: str) -> StorageReport:
             total_bytes += sz
             categories[_classify_extension(fname)] += sz
             rel_top = os.path.relpath(current_root, root_path).split(os.sep)[0]
-            top_key = "(raíz)" if rel_top == "." else rel_top
+            top_key = "(root)" if rel_top == "." else rel_top
             folder_sizes[top_key] += sz
             file_sizes.append((full, sz))
 
@@ -116,7 +116,7 @@ def _sha256_file(path: str, chunk_size: int = 1024 * 1024) -> str:
 def find_duplicates(root_path: str, min_size: int = 1) -> tuple[list[DuplicateGroup], int]:
     """Find exact duplicate files using size bucketing + SHA-256 verification."""
     if not os.path.isdir(root_path):
-        raise FileNotFoundError(f"Carpeta no encontrada: {root_path}")
+        raise FileNotFoundError(f"Folder not found: {root_path}")
 
     by_size: dict[int, list[str]] = defaultdict(list)
     for current_root, _dirs, files in os.walk(root_path):
@@ -170,7 +170,7 @@ def delete_files(paths: list[str]) -> tuple[int, list[str]]:
 def scan_usb_junk(root_path: str) -> list[tuple[str, int]]:
     """Find macOS/Windows metadata junk files & folders on a drive."""
     if not os.path.isdir(root_path):
-        raise FileNotFoundError(f"Carpeta no encontrada: {root_path}")
+        raise FileNotFoundError(f"Folder not found: {root_path}")
 
     found: list[tuple[str, int]] = []
     for current_root, dirs, files in os.walk(root_path):
@@ -205,7 +205,7 @@ def preview_batch_rename(
 ) -> list[RenameOp]:
     """Generate a deterministic, collision-safe batch rename plan for files in `directory`."""
     if not os.path.isdir(directory):
-        raise FileNotFoundError(f"Carpeta no encontrada: {directory}")
+        raise FileNotFoundError(f"Folder not found: {directory}")
 
     files = sorted(
         f for f in os.listdir(directory) if os.path.isfile(os.path.join(directory, f))
@@ -236,7 +236,7 @@ def apply_batch_rename(plan: list[RenameOp]) -> tuple[int, list[str]]:
     for op in plan:
         try:
             if os.path.exists(op.dst):
-                errors.append(f"Ya existe el destino: {os.path.basename(op.dst)}")
+                errors.append(f"Destination already exists: {os.path.basename(op.dst)}")
                 continue
             os.rename(op.src, op.dst)
             renamed += 1

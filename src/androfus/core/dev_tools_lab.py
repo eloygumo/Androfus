@@ -30,7 +30,7 @@ def list_mtp_mounts() -> list[dict[str, str]]:
 def list_mtp_directory(mtp_uri: str) -> tuple[bool, str]:
     gio = shutil.which("gio", path=system_env()["PATH"])
     if not gio:
-        return False, "Falta 'gio' (libglib2.0-bin)."
+        return False, "Missing 'gio' (libglib2.0-bin)."
     proc = subprocess.run([gio, "list", mtp_uri], capture_output=True, text=True, env=system_env(), timeout=15)
     return proc.returncode == 0, (proc.stdout + proc.stderr).strip()
 
@@ -38,10 +38,10 @@ def list_mtp_directory(mtp_uri: str) -> tuple[bool, str]:
 def copy_from_mtp(mtp_file_uri: str, dest_dir: str) -> tuple[bool, str]:
     gio = shutil.which("gio", path=system_env()["PATH"])
     if not gio:
-        return False, "Falta 'gio'."
+        return False, "Missing 'gio'."
     os.makedirs(dest_dir, exist_ok=True)
     proc = subprocess.run([gio, "copy", mtp_file_uri, dest_dir], capture_output=True, text=True, env=system_env(), timeout=120)
-    return proc.returncode == 0, (proc.stdout + proc.stderr).strip() or f"Copiado a {dest_dir}"
+    return proc.returncode == 0, (proc.stdout + proc.stderr).strip() or f"Copied to {dest_dir}"
 
 
 def inspect_udev_rules_and_groups() -> dict[str, object]:
@@ -70,7 +70,7 @@ def generate_udev_rule(vid: str, pid: str, mode: str = "0660", group: str = "plu
     v = vid.strip().lower().removeprefix("0x")
     p = pid.strip().lower().removeprefix("0x")
     if len(v) != 4 or len(p) != 4:
-        raise ValueError("VID y PID deben tener 4 dígitos hexadecimales (ej: 18d1 y 4ee7).")
+        raise ValueError("VID and PID must be 4 hexadecimal digits (e.g., 18d1 and 4ee7).")
     return (
         f'# Androfus udev rule for {v}:{p}\n'
         f'SUBSYSTEM=="usb", ATTR{{idVendor}}=="{v}", ATTR{{idProduct}}=="{p}", MODE="{mode}", GROUP="{group}", TAG+="uaccess"\n'

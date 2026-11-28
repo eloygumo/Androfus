@@ -20,20 +20,20 @@ class ScriptPreset:
 SCRIPT_PRESETS: tuple[ScriptPreset, ...] = (
     ScriptPreset(
         id="usb-overview",
-        title="Resumen completo de discos y USBs",
-        description="Muestra bloques, sistemas de archivos y dispositivos USB conectados.",
+        title="Full Disk & USB Overview",
+        description="Display block devices, filesystems, and connected USB hardware.",
         code="lsblk -o NAME,SIZE,TRAN,RM,FSTYPE,LABEL,MOUNTPOINTS\necho '---'\nlsusb 2>/dev/null || true\n",
     ),
     ScriptPreset(
         id="sync-eject",
-        title="Sincronizar cachés antes de extraer USB",
-        description="Vacía cachés de escritura del kernel al disco.",
-        code="sync\necho 'Cachés sincronizadas correctamente.'\n",
+        title="Sync Kernel Caches Before Ejecting USB",
+        description="Flush pending kernel write caches to disk.",
+        code="sync\necho 'Disk caches synced successfully.'\n",
     ),
     ScriptPreset(
         id="grub-check",
-        title="Comprobar módulos GRUB2 (UEFI & BIOS)",
-        description="Verifica directorios /usr/lib/grub disponibles para Androy MultiBoot.",
+        title="Verify GRUB2 Modules (UEFI & BIOS)",
+        description="Inspect available /usr/lib/grub targets for MultiBoot.",
         code="ls -ld /usr/lib/grub/x86_64-efi /usr/lib/grub/i386-pc 2>&1 || true\n",
     ),
 )

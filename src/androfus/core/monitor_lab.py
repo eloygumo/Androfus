@@ -98,7 +98,7 @@ class UsbTrafficMonitor:
                 r_sec = int(st.get("read_sectors", 0))
                 w_sec = int(st.get("write_sectors", 0))
                 if int(st.get("io_errors", 0)) > 0:
-                    self._record("IO_ERROR", f"{d.path}: {st['io_errors']} errores")
+                    self._record("IO_ERROR", f"{d.path}: {st['io_errors']} errors")
                 if d.name in prev_stats:
                     pr, pw, pt = prev_stats[d.name]
                     dt = max(now - pt, 0.1)
@@ -108,7 +108,7 @@ class UsbTrafficMonitor:
                 prev_stats[d.name] = (r_sec, w_sec, now)
 
             if self.on_traffic:
-                self.on_traffic("  •  ".join(traffic_parts) if traffic_parts else "Sin tráfico activo en USBs")
+                self.on_traffic("  •  ".join(traffic_parts) if traffic_parts else "No active traffic on USB drives")
             self._stop.wait(1.0)
 
     def stop(self) -> None:

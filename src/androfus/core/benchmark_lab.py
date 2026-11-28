@@ -90,7 +90,7 @@ def compare_benchmarks(rec_a: dict, rec_b: dict) -> str:
         ("4K Write (IOPS)", "rnd4k_write_iops"),
         ("Avg Latency (ms)", "avg_latency_ms"),
     ]
-    lines = [f"Comparación: {rec_a.get('label', 'A')}  vs  {rec_b.get('label', 'B')}"]
+    lines = [f"Comparison: {rec_a.get('label', 'A')}  vs  {rec_b.get('label', 'B')}"]
     for title, key in metrics:
         va = float(rec_a.get(key, 0.0))
         vb = float(rec_b.get(key, 0.0))
@@ -106,7 +106,7 @@ def run_usb_benchmark(
 ) -> BenchmarkResult:
     """Measure sequential synced write & read speed on a mounted USB folder."""
     if not os.path.isdir(mountpoint):
-        raise FileNotFoundError(f"Punto de montaje o carpeta no válido: {mountpoint}")
+        raise FileNotFoundError(f"Invalid mountpoint or folder: {mountpoint}")
 
     size_clamped = max(4, min(2048, int(size_mb)))
     test_file = os.path.join(mountpoint, f".androfus_bench_{os.getpid()}.tmp")
@@ -160,7 +160,7 @@ def run_full_benchmark_suite(
 ) -> FullBenchmarkResult:
     """Run CrystalDiskMark/KDiskMark-style Seq, 4K Random IOPS, Latency & Sustained curve suite."""
     if not os.path.isdir(mountpoint):
-        raise FileNotFoundError(f"Punto de montaje no válido: {mountpoint}")
+        raise FileNotFoundError(f"Invalid mountpoint: {mountpoint}")
 
     size_clamped = max(4, min(1024, int(size_mb)))
     test_file = os.path.join(mountpoint, f".androfus_fullbench_{os.getpid()}.tmp")
@@ -195,7 +195,7 @@ def run_full_benchmark_suite(
                 read_bytes += len(buf)
         seq_read = (read_bytes / (1024 * 1024)) / max(time.monotonic() - r0, 0.001)
         if progress_cb:
-            progress_cb(60.0, f"Seq Read: {seq_read:.1f} MiB/s — probando 4K aleatorios...", seq_read)
+            progress_cb(60.0, f"Seq Read: {seq_read:.1f} MiB/s — testing 4K random...", seq_read)
 
         # 3. Random 4K Write & Read + Latency
         ops = 128
@@ -254,7 +254,7 @@ def run_full_benchmark_suite(
     )
     save_benchmark_record(res)
     if progress_cb:
-        progress_cb(100.0, f"Suite completada: Seq R={res.seq_read_mb_s} W={res.seq_write_mb_s} MiB/s", 0.0)
+        progress_cb(100.0, f"Suite completed: Seq R={res.seq_read_mb_s} W={res.seq_write_mb_s} MiB/s", 0.0)
     return res
 
 
@@ -273,7 +273,7 @@ def run_fake_capacity_test(
 ) -> FakeCapacityResult:
     """Write deterministic pattern files and read them back to detect counterfeit USB drives."""
     if not os.path.isdir(mountpoint):
-        raise FileNotFoundError(f"Punto de montaje no válido: {mountpoint}")
+        raise FileNotFoundError(f"Invalid mountpoint: {mountpoint}")
 
     total_mb = max(4, min(4096, int(size_mb)))
     step_mb = max(1, min(64, int(block_mb)))
@@ -292,7 +292,7 @@ def run_fake_capacity_test(
                 fh.flush()
                 os.fsync(fh.fileno())
             if progress_cb:
-                progress_cb(((idx + 1) / num_blocks) * 50.0, f"Escribiendo bloque {idx + 1}/{num_blocks}", 0.0)
+                progress_cb(((idx + 1) / num_blocks) * 50.0, f"Writing block {idx + 1}/{num_blocks}", 0.0)
 
         for idx in range(num_blocks):
             fpath = os.path.join(test_dir, f"blk_{idx:04d}.bin")
@@ -303,7 +303,7 @@ def run_fake_capacity_test(
             else:
                 corrupted += 1
             if progress_cb:
-                progress_cb(50.0 + ((idx + 1) / num_blocks) * 50.0, f"Verificando bloque {idx + 1}/{num_blocks}", 0.0)
+                progress_cb(50.0 + ((idx + 1) / num_blocks) * 50.0, f"Verifying block {idx + 1}/{num_blocks}", 0.0)
     finally:
         for fname in os.listdir(test_dir):
             try:
@@ -317,9 +317,9 @@ def run_fake_capacity_test(
 
     authentic = corrupted == 0 and verified == num_blocks
     summary = (
-        f"AUTÉNTICO: {verified}/{num_blocks} bloques ({num_blocks * step_mb} MiB) verificados sin wrap-around."
+        f"AUTHENTIC: {verified}/{num_blocks} blocks ({num_blocks * step_mb} MiB) verified without wrap-around."
         if authentic
-        else f"ALERTA USB FALSO: {corrupted} bloques corruptos o sobrescritos de {num_blocks}."
+        else f"FAKE USB ALERT: {corrupted} corrupted or overwritten blocks out of {num_blocks}."
     )
     if progress_cb:
         progress_cb(100.0, summary, 0.0)

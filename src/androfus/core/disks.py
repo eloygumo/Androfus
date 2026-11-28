@@ -225,7 +225,7 @@ def list_all_disks() -> list[BlockDevice]:
 def validate_target_device(device_path: str, lsblk_payload: dict[str, Any] | None = None) -> BlockDevice:
     """Strictly verify `device_path` is a safe removable/USB whole disk."""
     if not device_path or not device_path.startswith("/dev/"):
-        raise UnsafeDeviceError(f"Ruta de dispositivo inválida: {device_path!r}")
+        raise UnsafeDeviceError(f"Invalid device path: {device_path!r}")
 
     resolved = os.path.realpath(device_path) if os.path.exists(device_path) else device_path
     payload = lsblk_payload if lsblk_payload is not None else query_lsblk()
@@ -234,20 +234,20 @@ def validate_target_device(device_path: str, lsblk_payload: dict[str, Any] | Non
     matched = next((d for d in all_disks if d.path in {device_path, resolved}), None)
     if matched is None:
         raise UnsafeDeviceError(
-            f"El dispositivo {device_path} no existe como disco completo (¿pasaste una partición?)."
+            f"Device {device_path} does not exist as a whole disk (did you pass a partition?)."
         )
     if matched.is_system:
         raise UnsafeDeviceError(
-            f"BLOQUEO DE SEGURIDAD: {matched.path} contiene particiones del sistema operativo."
+            f"SECURITY BLOCK: {matched.path} contains operating system partitions."
         )
     if matched.read_only:
-        raise UnsafeDeviceError(f"El dispositivo {matched.path} está en modo solo lectura.")
+        raise UnsafeDeviceError(f"Device {matched.path} is read-only.")
     if not (matched.transport in {"usb", "mmc"} or matched.removable or matched.hotplug):
         raise UnsafeDeviceError(
-            f"BLOQUEO DE SEGURIDAD: {matched.path} ({matched.transport or 'interno'}) no es una unidad USB extraíble."
+            f"SECURITY BLOCK: {matched.path} ({matched.transport or 'internal'}) is not a removable USB drive."
         )
     if matched.size_bytes <= 0:
-        raise UnsafeDeviceError(f"El dispositivo {matched.path} no tiene medio insertado (0 bytes).")
+        raise UnsafeDeviceError(f"Device {matched.path} has no inserted media (0 bytes).")
     return matched
 
 

@@ -51,10 +51,10 @@ def mount_read_only(
     if not dry_run:
         if loop:
             if not os.path.isfile(source_path):
-                raise FileNotFoundError(f"Archivo ISO/IMG no encontrado: {source_path}")
+                raise FileNotFoundError(f"ISO/IMG file not found: {source_path}")
         else:
             if not source_path.startswith("/dev/"):
-                raise ValueError(f"Origen inválido: {source_path}")
+                raise ValueError(f"Invalid source: {source_path}")
             # Verify parent disk is safe USB/removable (strip trailing digits/pN)
             base_disk = source_path.rstrip("0123456789")
             if base_disk.endswith("p") and base_disk[:-1][-1:].isdigit():
@@ -99,18 +99,18 @@ def shrink_and_compress_image(
 ) -> dict[str, object]:
     """Compress an `.img`/`.iso` (`zstd`, `xz`, `gzip`) or trim trailing zeros (`trim`)."""
     if not os.path.isfile(src_img):
-        raise FileNotFoundError(f"Imagen de origen no encontrada: {src_img}")
+        raise FileNotFoundError(f"Source image not found: {src_img}")
 
     m = method.lower().strip()
     if m not in {"zstd", "xz", "gzip", "trim"}:
-        raise ValueError(f"Método no soportado: {method}")
+        raise ValueError(f"Unsupported method: {method}")
 
     src_size = os.path.getsize(src_img)
     os.makedirs(os.path.dirname(os.path.abspath(dst_path)), exist_ok=True)
 
     if m == "trim":
         if progress_cb:
-            progress_cb(15.0, "Buscando bloques nulos al final de la imagen...", 0.0)
+            progress_cb(15.0, "Scanning for trailing zero blocks...", 0.0)
         trimmed_size = _find_last_nonzero_offset(src_img)
         if trimmed_size == 0:
             trimmed_size = min(src_size, 512)
@@ -120,7 +120,7 @@ def shrink_and_compress_image(
         dst_size = os.path.getsize(dst_path)
         ratio = (dst_size / src_size * 100.0) if src_size > 0 else 100.0
         if progress_cb:
-            progress_cb(100.0, f"Imagen recortada: {format_bytes(src_size)} -> {format_bytes(dst_size)}", 0.0)
+            progress_cb(100.0, f"Image trimmed: {format_bytes(src_size)} -> {format_bytes(dst_size)}", 0.0)
         return {
             "method": m,
             "src_size": src_size,
@@ -131,7 +131,7 @@ def shrink_and_compress_image(
 
     if m == "zstd" and shutil.which("zstd", path=system_env()["PATH"]):
         if progress_cb:
-            progress_cb(20.0, "Comprimiendo con zstd (-T0 -9)...", 0.0)
+            progress_cb(20.0, "Compressing with zstd (-T0 -9)...", 0.0)
         subprocess.run(["zstd", "-T0", "-9", "-f", src_img, "-o", dst_path], check=True, env=system_env())
     else:
         started = time.monotonic()
@@ -147,12 +147,12 @@ def shrink_and_compress_image(
                 if progress_cb and src_size > 0:
                     elapsed = max(time.monotonic() - started, 0.001)
                     speed = (processed / (1024 * 1024)) / elapsed
-                    progress_cb((processed / src_size) * 95.0, f"Comprimiendo ({m.upper()})...", speed)
+                    progress_cb((processed / src_size) * 95.0, f"Compressing ({m.upper()})...", speed)
 
     dst_size = os.path.getsize(dst_path)
     ratio = (dst_size / src_size * 100.0) if src_size > 0 else 100.0
     if progress_cb:
-        progress_cb(100.0, f"Listo ({format_bytes(src_size)} -> {format_bytes(dst_size)}, {ratio:.1f}%)", 0.0)
+        progress_cb(100.0, f"Done ({format_bytes(src_size)} -> {format_bytes(dst_size)}, {ratio:.1f}%)", 0.0)
     return {
         "method": m,
         "src_size": src_size,
