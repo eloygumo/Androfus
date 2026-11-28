@@ -80,7 +80,8 @@ Installed-Size: ${INSTALLED_SIZE}
 Maintainer: eloygumo <174521841+eloygumo@users.noreply.github.com>
 Homepage: https://github.com/eloygumo/Androfus
 Depends: python3 (>= 3.10), python3-gi, gir1.2-gtk-4.0, gir1.2-adw-1, parted, dosfstools, exfatprogs, ntfs-3g, e2fsprogs, util-linux, polkitd | policykit-1, 7zip | p7zip-full
-Recommends: wimtools, grub-efi-amd64-bin, grub-pc-bin, grub2-common, python3-serial, adb, fastboot
+Recommends: wimtools, grub-efi-amd64-bin, grub-pc-bin, grub2-common, python3-cryptography, python3-serial, usbutils, zstd, xz-utils, adb, fastboot
+Suggests: qemu-system-x86, ovmf, pcsc-tools, libnfc-bin
 Description: Bootable USB creator, MultiBoot studio, disk lab & UART/ADB toolkit
  Androfus for Linux is a native GTK4 / Libadwaita application for creating
  bootable USB drives from Linux and Windows 10/11 ISOs, initializing Androy

@@ -6,28 +6,48 @@ Construido en **Python 3 + GTK4 + Libadwaita** con estética oscura *Obsidian Em
 
 ---
 
-## Características (v1.0)
+## Suite completa de herramientas (23 módulos nativos en Linux)
 
-- **Grabador ISO a USB:**
-  - **Modo Imagen RAW (DD):** escritura directa bloque a bloque para Debian, Ubuntu, Fedora, Arch, Kali, Tails, Clonezilla, SystemRescue y archivos `.img`, con velocidad en tiempo real y verificación SHA-256 opcional.
-  - **Modo Windows 10/11 (UEFI/BIOS):** particionado GPT/MBR, división automática de `sources/install.wim` > 4 GiB (`wimtools` o partición dual NTFS + EFI) e inyección opcional de `autounattend.xml` (bypass TPM 2.0, Secure Boot, RAM y cuenta Microsoft).
-- **Androy MultiBoot Studio:**
-  - Prepara cualquier pendrive con tabla GPT + BIOS Boot + EFI GRUB2 (`x86_64-efi` + `i386-pc`) + partición de datos (`exFAT` / `FAT32` / `NTFS` / `ext4`).
-  - Menú `grub.cfg` dinámico que detecta automáticamente todas las ISOs dentro de `/isos/` sin tener que volver a formatear.
-  - Gestor visual para añadir o eliminar ISOs directamente desde la interfaz.
-- **Laboratorio de Discos y Verificador:**
-  - Formateador USB en **exFAT, FAT32, NTFS y ext4** (GPT o MBR, rápido o limpieza profunda).
-  - Verificador de integridad **SHA-256 / SHA-512 / MD5 / SHA-1** con comparador instantáneo.
-  - Escáner de sectores defectuosos en modo solo lectura y clonador **1:1 a `.img`**.
-- **Laboratorio Hardware:**
-  - **Consola Serial UART** (`/dev/ttyUSB*`, `/dev/ttyACM*`, CH340, CP2102, FTDI, Arduino, ESP32) con soporte `pyserial` y fallback nativo POSIX `termios` + vista HEX.
-  - **Panel ADB & Fastboot** con detección automática de dispositivos, info rápida (`getprop`), instalación de APKs, reinicio a Recovery/Bootloader y consola de comandos.
-- **Experiencia de bienvenida y menú en terminal (`apt` + CLI + GUI):**
-  - Al instalar con `apt`, `debian/postinst` muestra un **mensaje de bienvenida en verde** (en inglés) con el logo de Androfus y los comandos rápidos.
-  - Pantalla de bienvenida Obsidian Emerald la primera vez que abres la interfaz gráfica (accesible siempre desde el menú `Welcome Screen`).
-  - `androfus help` muestra la guía completa desde la terminal y `androfus --menu` abre un menú interactivo completo por consola (que también arranca automáticamente en SSH/entornos sin entorno gráfico).
-- **Protección de discos del sistema:**
-  - Tanto la UI como `/usr/libexec/androfus-helper` validan estrictamente mediante `lsblk` que el destino sea un dispositivo USB/extraíble y rechazan cualquier disco que contenga `/`, `/boot`, `/home` o almacenamiento interno.
+Organizada en una barra lateral con buscador (`Adw.NavigationSplitView`) y accesible también al 100% desde la terminal con `androfus --menu`:
+
+### 1. Arranque e Imágenes
+- **Grabador ISO a USB:** Modo RAW (`DD`) con verificación SHA-256 opcional + Modo Windows 10/11 (`GPT`/`MBR`, split automático de `install.wim` > 4 GiB y bypass `autounattend.xml` de TPM 2.0 / RAM / Secure Boot / NRO).
+- **Androy MultiBoot Studio:** `GPT` + BIOS Boot + EFI GRUB2 (`x86_64-efi` + `i386-pc`) + menú dinámico `/isos/*.iso` y gestor gráfico de ISOs.
+- **Descargador oficial de ISOs:** Catálogo directo HTTPS (Debian, Ubuntu, Mint, Fedora, Arch, Kali, Tails, Clonezilla, SystemRescue, GParted).
+- **AndroBox VM (`QEMU/KVM`):** Arranca cualquier ISO o pendrive USB dentro de una máquina virtual antes de reiniciar el PC.
+- **Ghost Mounter & Image Shrinker:** Montaje forense `loop,ro` y compresión/recorte de imágenes (`zstd`, `xz`, `gzip`, `trim`).
+
+### 2. Discos y Forense
+- **Formateador USB:** `exFAT`, `FAT32`, `NTFS` y `ext4` (GPT o MBR, rápido o limpieza profunda).
+- **Particionador de Discos:** Inspector `lsblk`/`blkid`, creación de tablas GPT/MBR y añadir/eliminar particiones.
+- **Visor Hex de Sectores:** Lectura LBA hexadecimal con decodificador de firmas (`MBR 0x55AA`, `GPT EFI PART`, `FAT32`, `NTFS`, `exFAT`, `ext4`, `ISO9660`).
+- **Benchmark Pro & Detector de USB Falso:** Velocidad secuencial real `MiB/s` y verificación criptográfica anti-falsificación de capacidad.
+- **Escáner Bad-Sectors, Clonador 1:1 a `.img` y Verificador SHA-256 / SHA-512 / MD5 / SHA-1.**
+- **Borrado Seguro (Data Wiper):** Ceros, aleatorio CSPRNG, DoD 3-pasadas y sobrescritura de espacio libre.
+
+### 3. Utilidades de Almacenamiento
+- **Analizador de almacenamiento:** Desglose por categorías, carpetas y archivos más pesados.
+- **Buscador de duplicados:** Agrupación por tamaño + SHA-256 y borrado selectivo.
+- **Limpiador de basura USB:** Elimina `.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `.Trashes`, `$RECYCLE.BIN`.
+- **Renombrado por lotes:** Prefijos, sufijos, buscar/reemplazar, mayúsculas y numeración con vista previa.
+
+### 4. Seguridad y Red
+- **AndroVault AES-256:** Cifrado/descifrado **AES-256-GCM** (`.avlt` con PBKDF2-SHA256 600k iteraciones, archivos o carpetas enteras).
+- **Vacuna Autorun & Malware Triage:** Inmunizador `autorun.inf/`, escáner de dobles extensiones/scripts y cuarentena `0400`.
+- **BadUSB Guard:** Inspector de dispositivos USB HID (Clase `03`) + monitor `udev` en tiempo real.
+- **Servidor Wi-Fi USB (HTTP):** Comparte tu USB o carpeta en la red local con PIN opcional.
+
+### 5. Hardware, Kernel y NFC
+- **Consola Serial UART**, **Panel ADB/Fastboot + Extractor de APKs**.
+- **Inspector USB (`sysfs` VID:PID / bMaxPower), Historial USB y Kernel Monitor (`dmesg` + `udevadm`).**
+- **Energía/Térmica (`thermal_zone` / `power_supply`) & System Self-Test (Auto-Triage).**
+- **Script Runner** (presets de diagnóstico y Bash local).
+- **Suite NFC Linux:** Detección de lectores USB (`ACR122U`, `PN532`, `PC/SC`, `libnfc`) + codificador/decodificador **NDEF URI/Texto**.
+
+### Bienvenida, menú en terminal y protección Polkit
+- **Mensaje de bienvenida en verde al instalar con `apt` (`debian/postinst`):** incluye el pendrive verde de Androfus y comandos rápidos.
+- **Menú completo de terminal (`androfus --menu`)** y guía completa (`androfus help`).
+- **Protección de discos del sistema:** `/usr/libexec/androfus-helper` (invocado vía `pkexec`) bloquea estrictamente discos que alojen `/`, `/boot`, `/home` o almacenamiento interno.
 
 ---
 

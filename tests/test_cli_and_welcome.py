@@ -55,8 +55,10 @@ class CliAndWelcomeTestCase(unittest.TestCase):
 
         try:
             responses = iter([
-                "1",        # List USB drives
-                "8",        # Inspect ISO / IMG
+                "2",        # Category 2: Disks & Forensics
+                "1",        # Sub-option 1: List USB drives
+                "1",        # Category 1: ISO & Boot Studio
+                "7",        # Sub-option 7: Inspect ISO / IMG
                 img_path,   # Path prompt
                 "h",        # Show full help
                 "z",        # Invalid option
@@ -74,7 +76,8 @@ class CliAndWelcomeTestCase(unittest.TestCase):
                     )
             out = out_buf.getvalue()
             self.assertEqual(rc, 0)
-            self.assertIn("Androfus Interactive Terminal Menu", out)
+            self.assertIn("ANDROFUS INTERACTIVE MENU", out)
+            self.assertIn("MAIN CATEGORIES", out)
             self.assertIn("No safe removable USB drives detected.", out)
             self.assertIn("Image Analysis:", out)
             self.assertIn("RAW_IMG", out)

@@ -1,4 +1,4 @@
-"""Main GTK4 + Libadwaita application window for Androfus."""
+"""Main GTK4 + Libadwaita application window with NavigationSplitView & Dashboard."""
 
 from __future__ import annotations
 
@@ -12,10 +12,40 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 from androfus import APP_ID, APP_NAME, HOMEPAGE, __version__  # noqa: E402
+from androfus.ui.views.boot_extras_view import (  # noqa: E402
+    MounterShrinkerView,
+    OsDownloaderView,
+    VmLabView,
+)
+from androfus.ui.views.disk_pro_view import (  # noqa: E402
+    BenchmarkStressView,
+    HexSectorView,
+    PartitionManagerView,
+    SecureWiperView,
+)
 from androfus.ui.views.disklab_view import DiskLabView  # noqa: E402
 from androfus.ui.views.hardware_view import HardwareLabView  # noqa: E402
+from androfus.ui.views.home_view import TOOL_REGISTRY, HomeDashboardView, ToolEntry  # noqa: E402
 from androfus.ui.views.iso_view import IsoFlasherView  # noqa: E402
+from androfus.ui.views.kernel_nfc_view import (  # noqa: E402
+    NfcLabView,
+    PowerTriageView,
+    ScriptRunnerView,
+    UsbKernelMonitorView,
+)
 from androfus.ui.views.multiboot_view import MultiBootView  # noqa: E402
+from androfus.ui.views.security_net_view import (  # noqa: E402
+    BadUsbGuardView,
+    MalwareVaccineView,
+    VaultView,
+    WifiServerView,
+)
+from androfus.ui.views.storage_view import (  # noqa: E402
+    BatchRenamerView,
+    DuplicateFinderView,
+    StorageAnalyzerView,
+    UsbCleanerView,
+)
 
 
 def _state_file_path() -> str:
@@ -52,52 +82,199 @@ def mark_welcome_seen() -> None:
         pass
 
 
+class _SidebarToolRow(Gtk.ListBoxRow):
+    def __init__(self, entry: ToolEntry) -> None:
+        super().__init__()
+        self.entry = entry
+        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, margin_top=7, margin_bottom=7, margin_start=10, margin_end=10)
+        icon = Gtk.Image.new_from_icon_name(entry.icon_name)
+        lbl = Gtk.Label(label=entry.title, xalign=0.0, hexpand=True)
+        lbl.set_ellipsize(3)  # PANGO_ELLIPSIZE_END
+        box.append(icon)
+        box.append(lbl)
+        self.set_child(box)
+
+
+class _SidebarSectionHeader(Gtk.ListBoxRow):
+    def __init__(self, title: str) -> None:
+        super().__init__(selectable=False, activatable=False)
+        lbl = Gtk.Label(label=title.upper(), xalign=0.0)
+        lbl.add_css_class("androfus-section-title")
+        self.set_child(lbl)
+
+
 class AndrofusWindow(Adw.ApplicationWindow):
     def __init__(self, app: Adw.Application) -> None:
-        super().__init__(application=app, title=APP_NAME, default_width=980, default_height=740)
+        super().__init__(application=app, title=APP_NAME, default_width=1160, default_height=780)
 
-        toolbar_view = Adw.ToolbarView()
-        self.set_content(toolbar_view)
+        self._rows_by_id: dict[str, _SidebarToolRow] = {}
+        self._section_headers: list[tuple[_SidebarSectionHeader, str]] = []
+        self._syncing_nav = False
 
-        self.stack = Adw.ViewStack()
+        # Responsive split view
+        self.split_view = Adw.NavigationSplitView(min_sidebar_width=240, max_sidebar_width=310)
+        self.set_content(self.split_view)
 
-        self.iso_view = IsoFlasherView(lambda: self)
-        self.multiboot_view = MultiBootView(lambda: self)
-        self.disklab_view = DiskLabView(lambda: self)
-        self.hardware_view = HardwareLabView(lambda: self)
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 780sp"))
+        bp.add_setter(self.split_view, "collapsed", True)
+        self.add_breakpoint(bp)
 
-        p1 = self.stack.add_titled(self.iso_view, "iso", "ISO a USB")
-        p1.set_icon_name("media-optical-symbolic")
+        # ---- Left Pane: Sidebar ----
+        sidebar_toolbar = Adw.ToolbarView()
+        sidebar_header = Adw.HeaderBar(show_end_title_buttons=False)
+        brand = Gtk.Label(label=f"Androfus v{__version__}")
+        brand.add_css_class("heading")
+        sidebar_header.set_title_widget(brand)
+        sidebar_toolbar.add_top_bar(sidebar_header)
 
-        p2 = self.stack.add_titled(self.multiboot_view, "multiboot", "MultiBoot")
-        p2.set_icon_name("drive-multidisk-symbolic")
+        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        sidebar_box.add_css_class("androfus-sidebar")
 
-        p3 = self.stack.add_titled(self.disklab_view, "disklab", "Discos y Hash")
-        p3.set_icon_name("drive-harddisk-usb-symbolic")
+        self.search_entry = Gtk.SearchEntry(placeholder_text="Buscar herramienta…", margin_start=8, margin_end=8, margin_top=6)
+        self.search_entry.connect("search-changed", self._on_search_changed)
+        sidebar_box.append(self.search_entry)
 
-        p4 = self.stack.add_titled(self.hardware_view, "hardware", "UART / ADB")
-        p4.set_icon_name("utilities-terminal-symbolic")
+        self.sidebar_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.sidebar_list.add_css_class("navigation-sidebar")
+        self.sidebar_list.connect("row-selected", self._on_sidebar_row_selected)
 
-        header = Adw.HeaderBar()
-        switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
-        header.set_title_widget(switcher)
+        current_cat: str | None = None
+        for entry in TOOL_REGISTRY:
+            if entry.category != current_cat:
+                current_cat = entry.category
+                hdr = _SidebarSectionHeader(current_cat)
+                self._section_headers.append((hdr, current_cat))
+                self.sidebar_list.append(hdr)
+            row = _SidebarToolRow(entry)
+            self._rows_by_id[entry.page_id] = row
+            self.sidebar_list.append(row)
+
+        sidebar_scroll = Gtk.ScrolledWindow(vexpand=True)
+        sidebar_scroll.set_child(self.sidebar_list)
+        sidebar_box.append(sidebar_scroll)
+        sidebar_toolbar.set_content(sidebar_box)
+        self.split_view.set_sidebar(Adw.NavigationPage.new(sidebar_toolbar, APP_NAME))
+
+        # ---- Right Pane: Main Workspace ----
+        content_toolbar = Adw.ToolbarView()
+        self.content_header = Adw.HeaderBar()
+
+        self.page_title_widget = Adw.WindowTitle(title="Inicio / Dashboard", subtitle="Androfus Linux Suite")
+        self.content_header.set_title_widget(self.page_title_widget)
 
         menu = Gio.Menu()
         menu.append("Welcome Screen", "app.welcome")
+        menu.append("System Self-Test", "app.selftest")
         menu.append("Acerca de Androfus", "app.about")
         menu_btn = Gtk.MenuButton(icon_name="open-menu-symbolic", menu_model=menu)
-        header.pack_end(menu_btn)
+        self.content_header.pack_end(menu_btn)
 
-        toolbar_view.add_top_bar(header)
-        toolbar_view.set_content(self.stack)
+        content_toolbar.add_top_bar(self.content_header)
 
-        bottom_bar = Adw.ViewSwitcherBar(stack=self.stack)
-        toolbar_view.add_bottom_bar(bottom_bar)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=140)
 
+        # Instantiate all 23 views
+        get_win = lambda: self  # noqa: E731
+        self.home_view = HomeDashboardView(self.navigate_to)
+        self.iso_view = IsoFlasherView(get_win)
+        self.multiboot_view = MultiBootView(get_win)
+        self.os_dl_view = OsDownloaderView(get_win)
+        self.vm_view = VmLabView(get_win)
+        self.mounter_view = MounterShrinkerView(get_win)
+
+        self.disklab_view = DiskLabView(get_win)
+        self.partitions_view = PartitionManagerView(get_win)
+        self.sectors_view = HexSectorView(get_win)
+        self.benchmark_view = BenchmarkStressView(get_win)
+        self.wiper_view = SecureWiperView(get_win)
+
+        self.analyzer_view = StorageAnalyzerView(get_win)
+        self.dups_view = DuplicateFinderView(get_win)
+        self.cleaner_view = UsbCleanerView(get_win)
+        self.renamer_view = BatchRenamerView(get_win)
+
+        self.vault_view = VaultView(get_win)
+        self.vaccine_view = MalwareVaccineView(get_win)
+        self.badusb_view = BadUsbGuardView(get_win)
+        self.wifi_view = WifiServerView(get_win)
+
+        self.hardware_view = HardwareLabView(get_win)
+        self.kernel_view = UsbKernelMonitorView(get_win)
+        self.triage_view = PowerTriageView(get_win)
+        self.scripts_view = ScriptRunnerView(get_win)
+        self.nfc_view = NfcLabView(get_win)
+
+        views_map: dict[str, Gtk.Widget] = {
+            "home": self.home_view,
+            "iso": self.iso_view,
+            "multiboot": self.multiboot_view,
+            "os_dl": self.os_dl_view,
+            "vm_box": self.vm_view,
+            "mounter": self.mounter_view,
+            "disklab": self.disklab_view,
+            "partitions": self.partitions_view,
+            "sectors": self.sectors_view,
+            "benchmark": self.benchmark_view,
+            "wiper": self.wiper_view,
+            "analyzer": self.analyzer_view,
+            "dups": self.dups_view,
+            "cleaner": self.cleaner_view,
+            "renamer": self.renamer_view,
+            "vault": self.vault_view,
+            "vaccine": self.vaccine_view,
+            "badusb": self.badusb_view,
+            "wifi": self.wifi_view,
+            "hardware": self.hardware_view,
+            "kernel": self.kernel_view,
+            "triage": self.triage_view,
+            "scripts": self.scripts_view,
+            "nfc": self.nfc_view,
+        }
+        for page_id, widget in views_map.items():
+            self.stack.add_named(widget, page_id)
+
+        content_toolbar.set_content(self.stack)
+        self.content_page = Adw.NavigationPage.new(content_toolbar, "Workspace")
+        self.split_view.set_content(self.content_page)
+
+        self.navigate_to("home")
         self.connect("close-request", self._on_close)
 
         if not is_welcome_seen():
             GLib.idle_add(self._show_first_run_welcome)
+
+    def navigate_to(self, page_id: str) -> None:
+        if page_id not in self._rows_by_id:
+            return
+        self.stack.set_visible_child_name(page_id)
+        row = self._rows_by_id[page_id]
+        self.page_title_widget.set_title(row.entry.title)
+        self.page_title_widget.set_subtitle(row.entry.subtitle)
+        self.content_page.set_title(row.entry.title)
+        self._syncing_nav = True
+        try:
+            self.sidebar_list.select_row(row)
+        finally:
+            self._syncing_nav = False
+        if self.split_view.get_collapsed():
+            self.split_view.set_show_content(True)
+
+    def _on_sidebar_row_selected(self, _box: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
+        if self._syncing_nav or not isinstance(row, _SidebarToolRow):
+            return
+        self.navigate_to(row.entry.page_id)
+
+    def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
+        query = entry.get_text().strip().lower()
+        visible_cats: set[str] = set()
+        for page_id, row in self._rows_by_id.items():
+            hay = f"{row.entry.title} {row.entry.subtitle} {row.entry.category} {row.entry.keywords}".lower()
+            show = (not query) or (query in hay)
+            row.set_visible(show)
+            if show:
+                visible_cats.add(row.entry.category)
+        for hdr, cat in self._section_headers:
+            hdr.set_visible(cat in visible_cats)
 
     def _show_first_run_welcome(self) -> bool:
         self.show_welcome_dialog()
@@ -107,15 +284,15 @@ class AndrofusWindow(Adw.ApplicationWindow):
         """Present the Obsidian Emerald welcome screen with quick-launch rows."""
         use_adw_dialog = hasattr(Adw, "Dialog")
         if use_adw_dialog:
-            dlg: Gtk.Widget = Adw.Dialog(title=f"Welcome to {APP_NAME}", content_width=520, content_height=540)
+            dlg: Gtk.Widget = Adw.Dialog(title=f"Welcome to {APP_NAME}", content_width=540, content_height=560)
             close_fn = dlg.close
         else:
             dlg = Adw.Window(
                 transient_for=self,
                 modal=True,
                 title=f"Welcome to {APP_NAME}",
-                default_width=520,
-                default_height=540,
+                default_width=540,
+                default_height=560,
             )
             close_fn = dlg.close
 
@@ -136,7 +313,7 @@ class AndrofusWindow(Adw.ApplicationWindow):
         title_lbl = Gtk.Label(label="Welcome to Androfus for Linux", xalign=0.0, wrap=True)
         title_lbl.add_css_class("androfus-welcome-title")
         sub_lbl = Gtk.Label(
-            label="Open-source Bootable USB Creator, Androy MultiBoot Studio, Disk Lab & UART/ADB Toolkit.",
+            label="23-tool Open-source Bootable USB Creator, MultiBoot Studio, Forensic Disk Lab, Security & UART/ADB/NFC Toolkit.",
             xalign=0.0,
             wrap=True,
         )
@@ -152,12 +329,12 @@ class AndrofusWindow(Adw.ApplicationWindow):
         hero.append(tip_lbl)
         box.append(hero)
 
-        nav_group = Adw.PreferencesGroup(title="Quick Start — Choose a workspace")
+        nav_group = Adw.PreferencesGroup(title="Quick Start — Jump to a suite")
         quick_items = [
             ("iso", "ISO to USB Flasher", "Linux RAW DD & Windows 10/11 (Split WIM + Bypass)", "media-optical-symbolic"),
             ("multiboot", "Androy MultiBoot Studio", "GRUB2 UEFI + Legacy BIOS multi-ISO drive", "drive-multidisk-symbolic"),
-            ("disklab", "Disk Lab & Checksums", "Format USB, SHA-256/512/MD5, bad-sector scan & 1:1 IMG", "drive-harddisk-usb-symbolic"),
-            ("hardware", "Hardware Lab (UART / ADB)", "Serial UART console and ADB/Fastboot tools", "utilities-terminal-symbolic"),
+            ("vault", "AndroVault AES-256 & Security", "AES-256-GCM Vault, Autorun Vaccine, BadUSB & Wi-Fi Share", "security-high-symbolic"),
+            ("hardware", "Hardware, Kernel & NFC Lab", "UART Serial, ADB/Fastboot, APK Extractor, dmesg & NDEF", "utilities-terminal-symbolic"),
         ]
         for page_id, row_title, row_sub, icon_name in quick_items:
             row = Adw.ActionRow(title=row_title, subtitle=row_sub, activatable=True)
@@ -165,7 +342,7 @@ class AndrofusWindow(Adw.ApplicationWindow):
             row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
 
             def _on_row(_row: Adw.ActionRow, target: str = page_id) -> None:
-                self.stack.set_visible_child_name(target)
+                self.navigate_to(target)
                 _dismiss()
 
             row.connect("activated", _on_row)
@@ -200,20 +377,25 @@ class AndrofusWindow(Adw.ApplicationWindow):
             dlg.present()
 
     def _on_close(self, *_args) -> bool:
-        self.hardware_view.cleanup()
+        for view in (self.hardware_view, self.vm_view, self.badusb_view, self.wifi_view, self.kernel_view):
+            try:
+                view.cleanup()
+            except Exception:  # noqa: BLE001
+                pass
         return False
 
 
 class AndrofusApp(Adw.Application):
     def __init__(self) -> None:
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
-        welcome_action = Gio.SimpleAction.new("welcome", None)
-        welcome_action.connect("activate", self._on_welcome)
-        self.add_action(welcome_action)
-
-        about_action = Gio.SimpleAction.new("about", None)
-        about_action.connect("activate", self._on_about)
-        self.add_action(about_action)
+        for name, cb in [
+            ("welcome", self._on_welcome),
+            ("selftest", self._on_selftest),
+            ("about", self._on_about),
+        ]:
+            act = Gio.SimpleAction.new(name, None)
+            act.connect("activate", cb)
+            self.add_action(act)
 
     def do_startup(self) -> None:  # noqa: N802
         Adw.Application.do_startup(self)
@@ -241,6 +423,11 @@ class AndrofusApp(Adw.Application):
         if isinstance(win, AndrofusWindow):
             win.show_welcome_dialog()
 
+    def _on_selftest(self, *_args) -> None:
+        win = self.props.active_window
+        if isinstance(win, AndrofusWindow):
+            win.navigate_to("triage")
+
     def _on_about(self, *_args) -> None:
         parent = self.props.active_window
         if hasattr(Adw, "AboutDialog"):
@@ -252,7 +439,7 @@ class AndrofusApp(Adw.Application):
                 website=HOMEPAGE,
                 issue_url=f"{HOMEPAGE}/issues",
                 license_type=Gtk.License.GPL_3_0,
-                comments="Creador de USB booteables, Androy MultiBoot, Laboratorio de Discos y consola UART/ADB para Linux.",
+                comments="Full Linux suite: Bootable USB, Androy MultiBoot, Forensic Disk Lab, Security Vault & UART/ADB/NFC.",
             )
             dlg.present(parent)
         else:

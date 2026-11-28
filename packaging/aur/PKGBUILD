@@ -23,8 +23,13 @@ depends=(
 optdepends=(
   'wimlib: Split Windows 11 install.wim files larger than 4 GiB for FAT32'
   'grub: Install UEFI and Legacy BIOS GRUB2 for Androy MultiBoot USB drives'
+  'python-cryptography: AES-256-GCM encryption for AndroVault'
   'python-pyserial: Enhanced Serial UART console support'
-  'android-tools: ADB and Fastboot hardware panel'
+  'qemu-system-x86: Boot ISOs and USB drives inside AndroBox VM'
+  'edk2-ovmf: UEFI firmware support for AndroBox VM'
+  'android-tools: ADB, Fastboot, and APK Extractor panel'
+  'libnfc: Linux USB NFC reader support (ACR122U / PN532)'
+  'zstd: Fast disk image compression for Image Shrinker'
 )
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")

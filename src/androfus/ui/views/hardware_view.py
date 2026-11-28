@@ -13,7 +13,9 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 from androfus.core.adb_lab import (  # noqa: E402
     AndroidDevice,
+    extract_apk,
     list_android_devices,
+    list_installed_packages,
     run_adb_command,
     run_fastboot_command,
 )
@@ -121,6 +123,22 @@ class HardwareLabView(Gtk.ScrolledWindow):
             btn_bar.append(b)
         quick_row.add_suffix(btn_bar)
         adb_group.add(quick_row)
+
+        # APK Extractor sub-row
+        self._pkg_model = Gtk.StringList.new(["Pulsa 'Listar Apps' para cargar paquetes instalados"])
+        self.pkg_row = Adw.ComboRow(title="Extractor de APKs instalados", model=self._pkg_model)
+        list_pkg_btn = Gtk.Button(label="Listar Apps")
+        list_pkg_btn.set_valign(Gtk.Align.CENTER)
+        list_pkg_btn.connect("clicked", self._on_load_packages)
+        pull_pkg_btn = Gtk.Button(label="Extraer APK…")
+        pull_pkg_btn.set_valign(Gtk.Align.CENTER)
+        pull_pkg_btn.add_css_class("suggested-action")
+        pull_pkg_btn.connect("clicked", self._on_extract_selected_apk)
+        self.pkg_row.add_suffix(list_pkg_btn)
+        self.pkg_row.add_suffix(pull_pkg_btn)
+        adb_group.add(self.pkg_row)
+        self._packages: list[str] = []
+
         root.append(adb_group)
 
         adb_card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -313,6 +331,54 @@ class HardwareLabView(Gtk.ScrolledWindow):
             return
         self.adb_entry.set_text("")
         self._run_adb(tokens, mode_override=mode_override)
+
+    def _on_load_packages(self, *_args) -> None:
+        serial, _ = self._selected_android_serial()
+        self._append_adb("$ adb shell pm list packages -3\n")
+
+        def _worker() -> None:
+            pkgs, err = list_installed_packages(serial, third_party_only=True)
+            GLib.idle_add(self._apply_packages, pkgs, err)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _apply_packages(self, pkgs: list[str], err: str) -> bool:
+        self._packages = pkgs
+        self._pkg_model.splice(0, self._pkg_model.get_n_items(), [])
+        if not pkgs:
+            self._pkg_model.append(err or "No se encontraron apps de usuario")
+            self._append_adb(f"[APK Extractor] {err or 'Sin paquetes.'}\n")
+        else:
+            for p in pkgs:
+                self._pkg_model.append(p)
+            self._append_adb(f"[APK Extractor] {len(pkgs)} paquetes cargados.\n")
+        self.pkg_row.set_selected(0)
+        return False
+
+    def _on_extract_selected_apk(self, *_args) -> None:
+        if not self._packages:
+            self._append_adb("[AVISO] Pulsa primero 'Listar Apps' con un teléfono ADB conectado.\n")
+            return
+        pkg = self._packages[self.pkg_row.get_selected()]
+        dialog = Gtk.FileDialog(title=f"Elegir carpeta destino para {pkg}.apk")
+        dialog.select_folder(self._get_window(), None, lambda d, r: self._handle_extract_dir(d, r, pkg))
+
+    def _handle_extract_dir(self, dialog: Gtk.FileDialog, res: Gio.AsyncResult, pkg: str) -> None:
+        try:
+            folder = dialog.select_folder_finish(res)
+        except GLib.Error:
+            return
+        if not folder or not folder.get_path():
+            return
+        out_dir = folder.get_path()
+        serial, _ = self._selected_android_serial()
+        self._append_adb(f"Extrayendo {pkg} -> {out_dir}…\n")
+
+        def _worker() -> None:
+            ok, msg = extract_apk(serial, pkg, out_dir)
+            self._append_adb(f"[{'OK' if ok else 'ERROR'}] {msg}\n")
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def cleanup(self) -> None:
         if self._serial_session and self._serial_session.is_open:

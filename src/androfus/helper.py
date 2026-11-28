@@ -8,10 +8,18 @@ import sys
 from typing import Any
 
 from androfus import __version__
-from androfus.core.disk_lab import clone_usb_to_image, format_usb_disk, scan_bad_sectors
-from androfus.core.disks import UnsafeDeviceError
+from androfus.core.disk_lab import (
+    clone_usb_to_image,
+    format_usb_disk,
+    scan_bad_sectors,
+    secure_wipe_usb,
+)
+from androfus.core.disks import UnsafeDeviceError, validate_target_device
 from androfus.core.flasher import flash_raw_iso, flash_windows_iso
+from androfus.core.image_tools import mount_read_only, unmount_path
 from androfus.core.multiboot import create_multiboot_usb
+from androfus.core.partition_lab import add_partition, create_partition_table, delete_partition
+from androfus.core.sector_lab import read_file_or_device_sectors
 
 
 def _emit(payload: dict[str, Any]) -> None:
@@ -73,6 +81,44 @@ def build_parser() -> argparse.ArgumentParser:
     p_clone.add_argument("--output", required=True)
     p_clone.add_argument("--dry-run", action="store_true")
 
+    p_wipe = sub.add_parser("secure-wipe", help="Securely overwrite a removable USB drive")
+    p_wipe.add_argument("--device", required=True)
+    p_wipe.add_argument("--mode", choices=["zero", "random", "dod3"], default="zero")
+    p_wipe.add_argument("--dry-run", action="store_true")
+
+    p_sec = sub.add_parser("read-sector", help="Read raw sectors from a removable USB drive")
+    p_sec.add_argument("--device", required=True)
+    p_sec.add_argument("--lba", type=int, default=0)
+    p_sec.add_argument("--count", type=int, default=1)
+    p_sec.add_argument("--dry-run", action="store_true")
+
+    p_pt = sub.add_parser("partition-table", help="Create GPT or MBR partition table on USB")
+    p_pt.add_argument("--device", required=True)
+    p_pt.add_argument("--scheme", choices=["gpt", "mbr"], default="gpt")
+    p_pt.add_argument("--dry-run", action="store_true")
+
+    p_pa = sub.add_parser("partition-add", help="Add primary partition on USB")
+    p_pa.add_argument("--device", required=True)
+    p_pa.add_argument("--fs", choices=["fat32", "exfat", "ntfs", "ext4"], default="fat32")
+    p_pa.add_argument("--start", default="1MiB")
+    p_pa.add_argument("--end", default="100%")
+    p_pa.add_argument("--dry-run", action="store_true")
+
+    p_pd = sub.add_parser("partition-delete", help="Delete partition number on USB")
+    p_pd.add_argument("--device", required=True)
+    p_pd.add_argument("--number", type=int, required=True)
+    p_pd.add_argument("--dry-run", action="store_true")
+
+    p_mnt = sub.add_parser("mount-ro", help="Mount ISO/IMG or USB partition read-only")
+    p_mnt.add_argument("--source", required=True)
+    p_mnt.add_argument("--mountpoint", required=True)
+    p_mnt.add_argument("--loop", action="store_true")
+    p_mnt.add_argument("--dry-run", action="store_true")
+
+    p_umnt = sub.add_parser("unmount-path", help="Unmount a read-only mountpoint")
+    p_umnt.add_argument("--mountpoint", required=True)
+    p_umnt.add_argument("--dry-run", action="store_true")
+
     return parser
 
 
@@ -130,6 +176,36 @@ def main(argv: list[str] | None = None) -> int:
                 progress_cb=_progress,
                 dry_run=args.dry_run,
             )
+        elif args.command == "secure-wipe":
+            res = secure_wipe_usb(
+                device_path=args.device,
+                mode=args.mode,
+                progress_cb=_progress,
+                dry_run=args.dry_run,
+            )
+        elif args.command == "read-sector":
+            if args.dry_run:
+                res = {"dry_run": True, "lba": args.lba, "count": args.count, "hex_dump": "00000000  [DRY-RUN]", "signatures": ["DRY-RUN"]}
+            else:
+                validate_target_device(args.device)
+                sec = read_file_or_device_sectors(args.device, lba=args.lba, count=args.count)
+                res = {
+                    "dry_run": False,
+                    "lba": sec.lba,
+                    "offset_bytes": sec.offset_bytes,
+                    "hex_dump": sec.hex_dump,
+                    "signatures": list(sec.signatures),
+                }
+        elif args.command == "partition-table":
+            res = create_partition_table(args.device, scheme=args.scheme, dry_run=args.dry_run)
+        elif args.command == "partition-add":
+            res = add_partition(args.device, fs=args.fs, start=args.start, end=args.end, dry_run=args.dry_run)
+        elif args.command == "partition-delete":
+            res = delete_partition(args.device, number=args.number, dry_run=args.dry_run)
+        elif args.command == "mount-ro":
+            res = mount_read_only(args.source, args.mountpoint, loop=args.loop, dry_run=args.dry_run)
+        elif args.command == "unmount-path":
+            res = unmount_path(args.mountpoint, dry_run=args.dry_run)
         else:
             raise ValueError(f"Comando desconocido: {args.command}")
 
