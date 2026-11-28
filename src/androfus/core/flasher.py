@@ -1,14 +1,20 @@
-"""ISO-to-USB flashing engine (Raw DD & Windows 10/11 UEFI/BIOS with WIM split & bypass)."""
+"""ISO/IMG/Compressed flashing engine: RAW DD, ETA, Multi-USB, Windows 10/11 & Linux Persistence."""
 
 from __future__ import annotations
 
+import concurrent.futures
+import gzip
 import hashlib
+import lzma
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
-from typing import Callable
+import zipfile
+from contextlib import contextmanager
+from typing import Callable, Iterator
 
 from androfus.core.disks import (
     format_bytes,
@@ -17,9 +23,16 @@ from androfus.core.disks import (
     unmount_device_partitions,
     validate_target_device,
 )
-from androfus.core.iso import FAT32_MAX_FILE_BYTES, inspect_image
+from androfus.core.iso import detect_compression, inspect_image
 
 ProgressCallback = Callable[[float, str, float], None]  # percent, message, speed_mb_s
+
+
+def format_eta(seconds: float) -> str:
+    if seconds <= 0 or seconds > 86400:
+        return "--:--"
+    mins, secs = divmod(int(seconds), 60)
+    return f"{mins:02d}:{secs:02d}"
 
 
 def build_win11_autounattend_xml(
@@ -85,6 +98,54 @@ def _run(cmd: list[str], dry_run: bool = False) -> None:
     subprocess.run(cmd, check=True, env=system_env())
 
 
+@contextmanager
+def open_decompressed_image_stream(path: str) -> Iterator[tuple[object, int]]:
+    """Open raw or compressed (`.gz`, `.xz`, `.zst`, `.zip`) image for sequential reading."""
+    comp = detect_compression(path)
+    if comp == "none":
+        with open(path, "rb") as fh:
+            yield fh, os.path.getsize(path)
+        return
+
+    if comp == "gzip":
+        with gzip.open(path, "rb") as fh:
+            yield fh, 0
+        return
+
+    if comp == "xz":
+        with lzma.open(path, "rb") as fh:
+            yield fh, 0
+        return
+
+    if comp == "zip":
+        with zipfile.ZipFile(path, "r") as zf:
+            target = next(
+                (zi for zi in zf.infolist() if not zi.is_dir() and zi.filename.lower().endswith((".iso", ".img", ".raw"))),
+                next((zi for zi in zf.infolist() if not zi.is_dir()), None),
+            )
+            if target is None:
+                raise ValueError("El archivo ZIP no contiene ninguna imagen válida.")
+            with zf.open(target, "r") as member:
+                yield member, target.file_size
+        return
+
+    if comp == "zstd":
+        zstd_bin = shutil.which("zstd", path=system_env()["PATH"])
+        if not zstd_bin:
+            raise RuntimeError("Falta 'zstd' para descomprimir imágenes .zst (sudo apt install zstd).")
+        proc = subprocess.Popen([zstd_bin, "-d", "-c", path], stdout=subprocess.PIPE, env=system_env())
+        try:
+            assert proc.stdout is not None
+            yield proc.stdout, 0
+        finally:
+            if proc.stdout:
+                proc.stdout.close()
+            proc.wait()
+        return
+
+    raise ValueError(f"Formato de compresión no soportado: {comp}")
+
+
 def flash_raw_iso(
     iso_path: str,
     device_path: str,
@@ -93,38 +154,40 @@ def flash_raw_iso(
     dry_run: bool = False,
     chunk_size: int = 4 * 1024 * 1024,
 ) -> dict[str, object]:
-    """Write an ISO/IMG directly to a removable USB device block-by-block."""
+    """Write an ISO/IMG/compressed image directly to a removable USB device with ETA."""
     if not os.path.isfile(iso_path):
         raise FileNotFoundError(f"Imagen no encontrada: {iso_path}")
     iso_size = os.path.getsize(iso_path)
     if iso_size <= 0:
         raise ValueError("El archivo de imagen está vacío.")
+    comp = detect_compression(iso_path)
 
-    if not dry_run:
-        dev = validate_target_device(device_path)
-        if dev.size_bytes < iso_size:
-            raise ValueError(
-                f"La imagen ({format_bytes(iso_size)}) es mayor que el USB ({format_bytes(dev.size_bytes)})."
-            )
-        unmount_device_partitions(device_path, dry_run=False)
-    else:
+    if dry_run:
         if progress_cb:
             progress_cb(15.0, f"[DRY-RUN] Desmontando particiones de {device_path}", 0.0)
-            progress_cb(60.0, f"[DRY-RUN] Escribiendo {os.path.basename(iso_path)} en {device_path}", 120.0)
+            progress_cb(60.0, f"[DRY-RUN] Grabando {os.path.basename(iso_path)} (comp={comp}) • ETA 00:12", 120.0)
             progress_cb(100.0, "[DRY-RUN] Grabación RAW simulada correctamente.", 120.0)
-        return {"mode": "dd", "dry_run": True, "bytes_written": iso_size, "verified": verify}
+        return {"mode": "dd", "dry_run": True, "bytes_written": iso_size, "compression": comp, "verified": verify}
+
+    dev = validate_target_device(device_path)
+    if comp == "none" and dev.size_bytes < iso_size:
+        raise ValueError(
+            f"La imagen ({format_bytes(iso_size)}) es mayor que el USB ({format_bytes(dev.size_bytes)})."
+        )
+    unmount_device_partitions(device_path, dry_run=False)
 
     if progress_cb:
-        progress_cb(2.0, f"Preparando escritura directa en {device_path}...", 0.0)
+        msg = f"Descomprimiendo ({comp}) y escribiendo en {device_path}..." if comp != "none" else f"Escribiendo en {device_path}..."
+        progress_cb(2.0, msg, 0.0)
 
     src_hasher = hashlib.sha256() if verify else None
     written = 0
     started = time.monotonic()
     last_emit = started
 
-    with open(iso_path, "rb") as src, open(device_path, "wb", buffering=0) as dst:
+    with open_decompressed_image_stream(iso_path) as (src, expected_total), open(device_path, "wb", buffering=0) as dst:
         while True:
-            chunk = src.read(chunk_size)
+            chunk = src.read(chunk_size)  # type: ignore[attr-defined]
             if not chunk:
                 break
             dst.write(chunk)
@@ -132,15 +195,17 @@ def flash_raw_iso(
                 src_hasher.update(chunk)
             written += len(chunk)
             now = time.monotonic()
-            if progress_cb and (now - last_emit >= 0.25 or written == iso_size):
+            if progress_cb and (now - last_emit >= 0.25):
                 elapsed = max(now - started, 0.001)
                 speed = (written / (1024 * 1024)) / elapsed
-                pct = (written / iso_size) * (80.0 if verify else 95.0)
-                progress_cb(
-                    pct,
-                    f"Grabando {format_bytes(written)} / {format_bytes(iso_size)} ({speed:.1f} MiB/s)",
-                    speed,
-                )
+                if expected_total > 0:
+                    rem_sec = max(0.0, (expected_total - written) / max(written / elapsed, 1.0))
+                    pct = (written / expected_total) * (80.0 if verify else 95.0)
+                    txt = f"Grabando {format_bytes(written)} / {format_bytes(expected_total)} • ETA {format_eta(rem_sec)}"
+                else:
+                    pct = 50.0
+                    txt = f"Grabando stream {format_bytes(written)} ({speed:.1f} MiB/s)"
+                progress_cb(pct, txt, speed)
                 last_emit = now
         dst.flush()
         os.fsync(dst.fileno())
@@ -152,7 +217,7 @@ def flash_raw_iso(
     verified_ok = False
     if verify and src_hasher is not None:
         if progress_cb:
-            progress_cb(82.0, "Verificando integridad SHA-256 en el USB...", 0.0)
+            progress_cb(82.0, "Verificando integridad SHA-256 tras grabar...", 0.0)
         dst_hasher = hashlib.sha256()
         read_back = 0
         v_start = time.monotonic()
@@ -166,16 +231,122 @@ def flash_raw_iso(
                 read_back += len(buf)
                 elapsed = max(time.monotonic() - v_start, 0.001)
                 speed = (read_back / (1024 * 1024)) / elapsed
-                if progress_cb:
+                if progress_cb and written > 0:
+                    rem = max(0.0, (written - read_back) / max(read_back / elapsed, 1.0))
                     pct = 82.0 + (read_back / written) * 17.0
-                    progress_cb(pct, f"Verificando {format_bytes(read_back)} / {format_bytes(written)}", speed)
+                    progress_cb(pct, f"Verificando {format_bytes(read_back)} / {format_bytes(written)} • ETA {format_eta(rem)}", speed)
         if dst_hasher.hexdigest() != src_hasher.hexdigest():
-            raise RuntimeError("Error de verificación SHA-256: el contenido del USB no coincide con la ISO.")
+            raise RuntimeError("Error de verificación SHA-256: el USB no coincide con la imagen.")
         verified_ok = True
 
     if progress_cb:
         progress_cb(100.0, "USB booteable creado correctamente.", 0.0)
-    return {"mode": "dd", "dry_run": False, "bytes_written": written, "verified": verified_ok}
+    return {"mode": "dd", "dry_run": False, "bytes_written": written, "compression": comp, "verified": verified_ok}
+
+
+def flash_multi_usb(
+    iso_path: str,
+    device_paths: list[str],
+    verify: bool = False,
+    progress_cb: ProgressCallback | None = None,
+    dry_run: bool = False,
+) -> dict[str, object]:
+    """Simultaneously flash an ISO/IMG to multiple removable USB drives in parallel threads."""
+    unique_devs = list(dict.fromkeys(d.strip() for d in device_paths if d.strip()))
+    if not unique_devs:
+        raise ValueError("Debes indicar al menos un USB de destino.")
+    if not dry_run:
+        for dev in unique_devs:
+            validate_target_device(dev)
+
+    lock = threading.Lock()
+    per_dev_pct: dict[str, float] = {d: 0.0 for d in unique_devs}
+
+    def _per_dev_cb(dev: str, pct: float, msg: str, speed: float) -> None:
+        with lock:
+            per_dev_pct[dev] = pct
+            avg = sum(per_dev_pct.values()) / len(unique_devs)
+            if progress_cb:
+                progress_cb(avg, f"[{os.path.basename(dev)}] {msg}", speed)
+
+    results: dict[str, object] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(unique_devs)) as pool:
+        futs = {
+            pool.submit(
+                flash_raw_iso,
+                iso_path,
+                dev,
+                verify=verify,
+                progress_cb=lambda p, m, s, d=dev: _per_dev_cb(d, p, m, s),
+                dry_run=dry_run,
+            ): dev
+            for dev in unique_devs
+        }
+        for fut in concurrent.futures.as_completed(futs):
+            dev = futs[fut]
+            results[dev] = fut.result()
+
+    if progress_cb:
+        progress_cb(100.0, f"Grabación simultánea completada en {len(unique_devs)} USB(s).", 0.0)
+    return {"dry_run": dry_run, "targets": unique_devs, "results": results}
+
+
+def create_linux_persistence_partition(
+    device_path: str,
+    label: str = "persistence",
+    size_mb: int = 0,
+    dry_run: bool = False,
+) -> dict[str, object]:
+    """Create a persistent ext4 partition in trailing free space after a Linux Live ISO."""
+    clean_lbl = "".join(ch for ch in label if ch.isalnum() or ch in {"_", "-"})[:16] or "persistence"
+    if dry_run:
+        return {"dry_run": True, "device": device_path, "label": clean_lbl, "size_mb": size_mb}
+
+    validate_target_device(device_path)
+    unmount_device_partitions(device_path)
+    # Inspect free space via parted -m
+    out = subprocess.run(
+        ["parted", "-m", "-s", device_path, "unit", "MiB", "print", "free"],
+        capture_output=True,
+        text=True,
+        env=system_env(),
+        check=True,
+    ).stdout
+    free_ranges: list[tuple[float, float]] = []
+    for line in out.splitlines():
+        cols = line.strip().rstrip(";").split(":")
+        if len(cols) >= 5 and cols[4] == "free":
+            start_m = float(cols[1].replace("MiB", ""))
+            end_m = float(cols[2].replace("MiB", ""))
+            if end_m - start_m >= 64.0:
+                free_ranges.append((start_m, end_m))
+    if not free_ranges:
+        raise RuntimeError("No hay espacio libre suficiente (>= 64 MiB) al final del USB para persistencia.")
+
+    start_m, max_end_m = free_ranges[-1]
+    end_m = min(max_end_m, start_m + size_mb) if size_mb > 0 else max_end_m
+    subprocess.run(
+        ["parted", "-s", device_path, "mkpart", "primary", "ext4", f"{int(start_m) + 1}MiB", f"{int(end_m)}MiB"],
+        check=True,
+        env=system_env(),
+    )
+    subprocess.run(["udevadm", "settle"], check=False, env=system_env())
+
+    # Find newly created highest partition number
+    dev_after = validate_target_device(device_path)
+    new_part = dev_after.partitions[-1].path if dev_after.partitions else partition_path(device_path, 3)
+    subprocess.run(["mkfs.ext4", "-F", "-L", clean_lbl, new_part], check=True, env=system_env())
+
+    with tempfile.TemporaryDirectory(prefix="androfus-pers-") as mnt:
+        subprocess.run(["mount", new_part, mnt], check=True, env=system_env())
+        try:
+            with open(os.path.join(mnt, "persistence.conf"), "w", encoding="utf-8") as fh:
+                fh.write("/ union\n")
+            subprocess.run(["sync"], check=False, env=system_env())
+        finally:
+            subprocess.run(["umount", mnt], check=False, env=system_env())
+
+    return {"dry_run": False, "device": device_path, "partition": new_part, "label": clean_lbl}
 
 
 def flash_windows_iso(
@@ -198,7 +369,7 @@ def flash_windows_iso(
         steps = [
             (10.0, f"[DRY-RUN] Limpiando firmas y creando tabla {scheme_low.upper()} en {device_path}"),
             (30.0, f"[DRY-RUN] Formateando partición principal ({clean_label})"),
-            (65.0, f"[DRY-RUN] Extrayendo {info.filename} (split WIM: {info.has_large_wim})"),
+            (65.0, f"[DRY-RUN] Extrayendo {info.filename} (split WIM: {info.has_large_wim}) • ETA 00:45"),
             (85.0, f"[DRY-RUN] Inyectando autounattend.xml bypass Win11: {win11_bypass}"),
             (100.0, "[DRY-RUN] USB de Windows simulado correctamente."),
         ]
@@ -231,7 +402,6 @@ def flash_windows_iso(
     _run(["parted", "-s", device_path, "mklabel", parted_table])
 
     if use_ntfs_split:
-        # Partition 1: NTFS data, Partition 2: 128 MiB FAT32 EFI boot
         _run(["parted", "-s", device_path, "mkpart", "primary", "ntfs", "1MiB", "-129MiB"])
         _run(["parted", "-s", device_path, "mkpart", "primary", "fat32", "-128MiB", "100%"])
         if scheme_low == "gpt":
@@ -277,7 +447,7 @@ def flash_windows_iso(
             copied_bytes = 0
             started = time.monotonic()
 
-            for root, dirs, files in os.walk(iso_mnt):
+            for root, _dirs, files in os.walk(iso_mnt):
                 rel_root = os.path.relpath(root, iso_mnt)
                 dst_root = usb_mnt if rel_root == "." else os.path.join(usb_mnt, rel_root)
                 os.makedirs(dst_root, exist_ok=True)
@@ -285,15 +455,16 @@ def flash_windows_iso(
                     src_file = os.path.join(root, fname)
                     rel_file = os.path.normpath(os.path.join(rel_root, fname))
                     if use_fat32_split and rel_file.lower() == wim_rel:
-                        continue  # Handled via wimlib-imagex split below
+                        continue
                     dst_file = os.path.join(dst_root, fname)
                     shutil.copy2(src_file, dst_file)
                     copied_bytes += os.path.getsize(src_file)
                     if progress_cb and info.size_bytes > 0:
                         elapsed = max(time.monotonic() - started, 0.001)
                         speed = (copied_bytes / (1024 * 1024)) / elapsed
+                        rem = max(0.0, (info.size_bytes - copied_bytes) / max(copied_bytes / elapsed, 1.0))
                         pct = min(78.0, 30.0 + (copied_bytes / info.size_bytes) * 48.0)
-                        progress_cb(pct, f"Copiando {rel_file} ({speed:.1f} MiB/s)", speed)
+                        progress_cb(pct, f"Copiando {rel_file} • ETA {format_eta(rem)}", speed)
 
             if use_fat32_split and wimlib is not None:
                 src_wim = os.path.join(iso_mnt, "sources", "install.wim")
@@ -305,21 +476,18 @@ def flash_windows_iso(
                 part2 = partition_path(device_path, 2)
                 _run(["mount", part2, efi_mnt])
                 try:
-                    efi_src = os.path.join(iso_mnt, "efi")
-                    if os.path.isdir(efi_src):
-                        shutil.copytree(efi_src, os.path.join(efi_mnt, "efi"), dirs_exist_ok=True)
-                    boot_src = os.path.join(iso_mnt, "boot")
-                    if os.path.isdir(boot_src):
-                        shutil.copytree(boot_src, os.path.join(efi_mnt, "boot"), dirs_exist_ok=True)
+                    for folder in ("efi", "boot"):
+                        src_sub = os.path.join(iso_mnt, folder)
+                        if os.path.isdir(src_sub):
+                            shutil.copytree(src_sub, os.path.join(efi_mnt, folder), dirs_exist_ok=True)
                 finally:
                     subprocess.run(["umount", efi_mnt], check=False, env=system_env())
 
             if win11_bypass:
                 if progress_cb:
                     progress_cb(92.0, "Aplicando autounattend.xml (bypass TPM/RAM/SecureBoot/NRO)...", 0.0)
-                xml_content = build_win11_autounattend_xml()
                 with open(os.path.join(usb_mnt, "autounattend.xml"), "w", encoding="utf-8") as fh:
-                    fh.write(xml_content)
+                    fh.write(build_win11_autounattend_xml())
 
             if progress_cb:
                 progress_cb(96.0, "Sincronizando caché de escritura...", 0.0)

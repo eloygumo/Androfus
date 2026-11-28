@@ -1,4 +1,4 @@
-"""Serial UART device discovery and async session with pyserial / POSIX termios fallback."""
+"""Serial UART discovery (CH340, CP210x, FTDI, PL2303), framing config & session log export."""
 
 from __future__ import annotations
 
@@ -20,6 +20,21 @@ except ImportError:
     HAS_PYSERIAL = False
 
 BAUD_RATES = (9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600)
+BYTESIZES = (8, 7, 6, 5)
+PARITIES = ("N", "E", "O")
+STOPBITS = (1, 2)
+
+KNOWN_SERIAL_CHIPS = {
+    "1a86:7523": "WCH CH340",
+    "1a86:5523": "WCH CH341",
+    "10c4:ea60": "Silicon Labs CP210x",
+    "10c4:ea70": "Silicon Labs CP2105 Dual",
+    "0403:6001": "FTDI FT232R",
+    "0403:6010": "FTDI FT2232",
+    "0403:6014": "FTDI FT232H",
+    "067b:2303": "Prolific PL2303",
+    "067b:23a3": "Prolific PL2303GC",
+}
 
 TERMIOS_BAUD_MAP = {
     9600: termios.B9600,
@@ -35,46 +50,71 @@ TERMIOS_BAUD_MAP = {
 class SerialPortInfo:
     device: str
     description: str
+    chipset: str = "Generic UART"
     hwid: str = ""
 
     @property
     def display_name(self) -> str:
-        return f"{self.device} — {self.description}" if self.description else self.device
+        return f"{self.device} — {self.chipset} ({self.description})"
+
+
+def detect_chipset_from_hwid(hwid: str, description: str = "") -> str:
+    low = hwid.lower()
+    for vid_pid, name in KNOWN_SERIAL_CHIPS.items():
+        vid, pid = vid_pid.split(":")
+        if f"vid:pid={vid}:{pid}" in low or f"{vid}:{pid}" in low:
+            return name
+    desc_low = description.lower()
+    for hint, name in [("ch340", "WCH CH340"), ("cp210", "Silicon Labs CP210x"), ("ftdi", "FTDI"), ("pl2303", "Prolific PL2303")]:
+        if hint in desc_low:
+            return name
+    return "USB Serial UART"
 
 
 def list_serial_ports() -> list[SerialPortInfo]:
-    """List available USB/ACM/TTY serial ports."""
+    """List available USB/ACM/TTY serial ports with chipset identification."""
     if HAS_PYSERIAL and list_ports is not None:
-        ports = [
-            SerialPortInfo(
-                device=p.device,
-                description=p.description or "Puerto Serial",
-                hwid=p.hwid or "",
+        ports: list[SerialPortInfo] = []
+        for p in sorted(list_ports.comports(), key=lambda x: x.device):
+            hwid = p.hwid or ""
+            desc = p.description or "Puerto Serial"
+            ports.append(
+                SerialPortInfo(
+                    device=p.device,
+                    description=desc,
+                    chipset=detect_chipset_from_hwid(hwid, desc),
+                    hwid=hwid,
+                )
             )
-            for p in sorted(list_ports.comports(), key=lambda x: x.device)
-        ]
         return ports
 
     candidates: list[str] = []
     for pattern in ("/dev/ttyUSB*", "/dev/ttyACM*", "/dev/ttyAMA*"):
         candidates.extend(sorted(glob.glob(pattern)))
-    return [SerialPortInfo(device=dev, description="Dispositivo USB Serial (POSIX)") for dev in candidates]
+    return [SerialPortInfo(device=dev, description="POSIX TTY", chipset="USB Serial UART") for dev in candidates]
 
 
 class SerialSession:
-    """Thread-safe serial console session using pyserial or raw POSIX termios."""
+    """Thread-safe serial console supporting baud, bytesize, parity, stopbits & session logging."""
 
     def __init__(
         self,
         device: str,
         baudrate: int = 115200,
+        bytesize: int = 8,
+        parity: str = "N",
+        stopbits: int = 1,
         on_data: Callable[[bytes], None] | None = None,
         on_error: Callable[[str], None] | None = None,
     ) -> None:
         self.device = device
         self.baudrate = baudrate
+        self.bytesize = bytesize
+        self.parity = parity.upper()
+        self.stopbits = stopbits
         self.on_data = on_data
         self.on_error = on_error
+        self.session_log: list[str] = []
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._ser = None
@@ -87,15 +127,30 @@ class SerialSession:
     def open(self) -> None:
         self._stop.clear()
         if HAS_PYSERIAL and serial is not None:
-            self._ser = serial.Serial(self.device, self.baudrate, timeout=0.1)
+            self._ser = serial.Serial(
+                self.device,
+                baudrate=self.baudrate,
+                bytesize=self.bytesize,
+                parity=self.parity,
+                stopbits=self.stopbits,
+                timeout=0.1,
+            )
         else:
             fd = os.open(self.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
             attrs = termios.tcgetattr(fd)
             baud_const = TERMIOS_BAUD_MAP.get(self.baudrate, termios.B115200)
-            attrs[0] = 0  # iflag
-            attrs[1] = 0  # oflag
-            attrs[2] = termios.CS8 | termios.CREAD | termios.CLOCAL
-            attrs[3] = 0  # lflag (raw)
+            csize = {5: termios.CS5, 6: termios.CS6, 7: termios.CS7, 8: termios.CS8}.get(self.bytesize, termios.CS8)
+            cflag = csize | termios.CREAD | termios.CLOCAL
+            if self.stopbits == 2:
+                cflag |= termios.CSTOPB
+            if self.parity == "E":
+                cflag |= termios.PARENB
+            elif self.parity == "O":
+                cflag |= termios.PARENB | termios.PARODD
+            attrs[0] = 0
+            attrs[1] = 0
+            attrs[2] = cflag
+            attrs[3] = 0
             attrs[4] = baud_const
             attrs[5] = baud_const
             termios.tcsetattr(fd, termios.TCSANOW, attrs)
@@ -107,16 +162,17 @@ class SerialSession:
     def _reader_loop(self) -> None:
         try:
             while not self._stop.is_set():
+                data = b""
                 if self._ser is not None:
                     data = self._ser.read(1024)
-                    if data and self.on_data:
-                        self.on_data(data)
                 elif self._fd is not None:
                     ready, _, _ = select.select([self._fd], [], [], 0.1)
                     if ready:
                         data = os.read(self._fd, 1024)
-                        if data and self.on_data:
-                            self.on_data(data)
+                if data:
+                    self.session_log.append(data.decode("utf-8", errors="replace"))
+                    if self.on_data:
+                        self.on_data(data)
         except OSError as exc:
             if not self._stop.is_set() and self.on_error:
                 self.on_error(str(exc))
@@ -129,6 +185,13 @@ class SerialSession:
             os.write(self._fd, payload)
         else:
             raise RuntimeError("La sesión serial no está abierta.")
+        self.session_log.append(f"> {payload.decode('utf-8', errors='replace')}")
+
+    def export_session_log(self, out_path: str) -> str:
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
+        with open(out_path, "w", encoding="utf-8") as fh:
+            fh.write("".join(self.session_log))
+        return out_path
 
     def close(self) -> None:
         self._stop.set()

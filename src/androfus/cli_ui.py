@@ -1,38 +1,54 @@
-"""Terminal UI: green pendrive welcome banner, full `androfus help` & categorized `--menu`."""
+"""Terminal UI: green pendrive welcome banner, full `androfus help`, and 15-module USB `--menu`."""
 
 from __future__ import annotations
 
 import os
-import shlex
 import sys
 from typing import Callable, TextIO
 
 from androfus import HOMEPAGE, __version__
 from androfus.core.adb_lab import extract_apk, list_android_devices, list_installed_packages, run_adb_command, run_fastboot_command
-from androfus.core.benchmark_lab import run_fake_capacity_test, run_usb_benchmark
-from androfus.core.disk_lab import wipe_free_space
+from androfus.core.benchmark_lab import compare_benchmarks, load_benchmark_history, run_fake_capacity_test, run_full_benchmark_suite
+from androfus.core.config import get_app_name, set_app_name
+from androfus.core.dev_tools_lab import generate_udev_rule, inspect_udev_rules_and_groups, list_mtp_mounts
+from androfus.core.diagnostics_lab import read_io_errors_and_stats, read_smart_data, run_auto_device_diagnosis, run_stability_analysis
+from androfus.core.disk_lab import list_supported_filesystems, wipe_free_space
 from androfus.core.disks import BlockDevice, format_bytes, list_usb_disks
 from androfus.core.image_tools import list_active_mounts, shrink_and_compress_image
 from androfus.core.iso import compute_checksum, inspect_image
 from androfus.core.kernel_lab import (
+    build_usb_tree,
     list_usb_descriptors,
-    read_power_and_thermals,
     read_recent_kernel_usb_logs,
     run_system_self_test,
 )
-from androfus.core.multiboot import copy_iso_to_multiboot, generate_grub_cfg, list_multiboot_isos
-from androfus.core.nfc_lab import decode_ndef_message, detect_nfc_environment, encode_ndef_text, encode_ndef_uri, scan_nfc_tag
+from androfus.core.multiboot import (
+    MULTIBOOT_CATEGORIES,
+    copy_iso_to_multiboot,
+    generate_grub_cfg,
+    list_multiboot_isos,
+    remove_multiboot_iso,
+    validate_multiboot_iso,
+)
 from androfus.core.os_downloader import OS_CATALOG, download_iso
 from androfus.core.partition_lab import inspect_disk_partitions
 from androfus.core.privileged import run_privileged_helper
+from androfus.core.recovery_lab import carve_recoverable_files, export_recovery_report, scan_lost_partitions
+from androfus.core.reports_lab import collect_full_system_report, export_report
 from androfus.core.script_lab import SCRIPT_PRESETS, run_script
-from androfus.core.sector_lab import read_file_or_device_sectors
+from androfus.core.sector_lab import compare_binary_images, read_file_or_device_sectors
 from androfus.core.security_lab import (
     apply_autorun_vaccine,
+    authorize_vid_pid,
+    block_vid_pid,
     check_autorun_vaccine,
+    evaluate_connected_usb_policy,
     list_usb_hid_devices,
+    list_usbguard_devices,
     quarantine_files,
     scan_usb_malware,
+    scan_with_clamav,
+    verify_image_gpg_signature,
 )
 from androfus.core.serial_lab import list_serial_ports
 from androfus.core.storage_tools import (
@@ -44,7 +60,6 @@ from androfus.core.storage_tools import (
     scan_usb_junk,
 )
 from androfus.core.vault_lab import decrypt_from_vault, encrypt_to_vault
-from androfus.core.vm_lab import detect_vm_capabilities, launch_vm
 from androfus.core.wifi_server import WifiUsbServer
 
 GREEN = "\033[1;32m"
@@ -85,19 +100,20 @@ def _c(code: str, text: str, enabled: bool) -> str:
 def render_welcome_banner(color: bool | None = None) -> str:
     """Return the emerald/green English welcome banner with USB pendrive logo."""
     enabled = use_color(color)
+    app_name = get_app_name()
     info_lines = [
         "",
-        _c(GREEN, f"ANDROFUS FOR LINUX  (v{__version__})", enabled),
+        _c(GREEN, f"{app_name.upper()} FOR LINUX  (v{__version__})", enabled),
         _c(MINT, "────────────────────────────────────────────────────", enabled),
-        _c(GREEN, "Welcome to Androfus for Linux!", enabled),
-        _c(BRIGHT_GREEN, "Open-source Bootable USB Creator, MultiBoot Studio,", enabled),
-        _c(BRIGHT_GREEN, "Forensic Disk Lab, Security Vault & UART/ADB/NFC.", enabled),
+        _c(GREEN, f"Welcome to {app_name} — USB Engineering Suite!", enabled),
+        _c(BRIGHT_GREEN, "Open-source Multi-USB Flasher, GRUB2/Ventoy MultiBoot,", enabled),
+        _c(BRIGHT_GREEN, "GParted-style Partitioner, SMART, Vault Ultra & UART.", enabled),
         "",
         f"  {_c(GREEN, '•', enabled)} Launch Desktop GUI : {_c(BOLD, 'androfus', enabled)}",
-        f"  {_c(GREEN, '•', enabled)} Interactive Menu   : {_c(BOLD, 'androfus --menu', enabled)}",
+        f"  {_c(GREEN, '•', enabled)} Full-Screen TUI    : {_c(BOLD, 'androfus --menu', enabled)}",
         f"  {_c(GREEN, '•', enabled)} Full Help Guide    : {_c(BOLD, 'androfus help', enabled)}",
         f"  {_c(GREEN, '•', enabled)} GitHub Repository  : {_c(MINT, HOMEPAGE, enabled)}",
-        _c(DIM, "Protected by Polkit (pkexec) — OS disks stay safe.", enabled),
+        _c(DIM, "Protected by Polkit (pkexec) — OS & internal disks stay safe.", enabled),
     ]
     lines = [
         f"  {_c(GREEN, logo_line, enabled)}    {info_line}"
@@ -107,54 +123,59 @@ def render_welcome_banner(color: bool | None = None) -> str:
 
 
 def render_full_help(color: bool | None = None) -> str:
-    """Return the full `androfus help` output listing all 6 suites and CLI commands."""
+    """Return the complete `androfus help` output documenting all 15 USB modules & CLI flags."""
     enabled = use_color(color)
     banner = render_welcome_banner(color=enabled)
 
     def sec(title: str) -> str:
-        return _c(GREEN, f"══ {title} {'═' * max(2, 60 - len(title))}", enabled)
+        return _c(GREEN, f"══ {title} {'═' * max(2, 62 - len(title))}", enabled)
 
     def cmd(name: str, desc: str) -> str:
-        return f"  {_c(BRIGHT_GREEN, f'{name:<28}', enabled)} {desc}"
+        return f"  {_c(BRIGHT_GREEN, f'{name:<34}', enabled)} {desc}"
 
     body = [
         "",
-        sec("COMMANDS"),
+        sec("CLI & INTERACTIVE COMMANDS"),
         cmd("androfus", "Open the GTK4 / Libadwaita GUI (auto-opens TUI if headless)"),
-        cmd("androfus --menu  (-m, menu)", "Full-screen cfdisk-style terminal UI (all 23 tools)"),
+        cmd("androfus --menu  (-m, menu)", "Full-screen cfdisk-style terminal UI (all 15 USB modules)"),
         cmd("androfus --plain-menu", "Line-based interactive terminal menu (for pipes / dumb TERM)"),
         cmd("androfus help    (-h, --help)", "Show this complete help guide and exit"),
         cmd("androfus welcome (--welcome)", "Display the green USB logo welcome banner"),
         cmd("androfus --list-usb", "List detected safe removable USB drives"),
-        cmd("androfus --inspect <ISO>", "Analyze an ISO/IMG file and print JSON metadata"),
-        cmd("androfus --hash <FILE>", "Calculate the SHA-256 checksum of a file"),
+        cmd("androfus --inspect <ISO>", "Detect OS family, Secure Boot, UEFI/Legacy & compression"),
+        cmd("androfus --hash <FILE>", "Compute MD5 / SHA-256 / SHA-512 checksums"),
+        cmd("androfus --compare <A> <B>", "Byte-by-byte binary image comparator"),
+        cmd("androfus --report <OUT.{pdf,json,csv,txt}>", "Export complete 1-click USB/Hardware/Security report"),
+        cmd("androfus --self-test", "Audit USB, FS, SMART, encryption & dev tool dependencies"),
+        cmd("androfus --vault-encrypt <SRC> <DST.avlt>", "Encrypt file/folder exclusively with AndroVault Ultra"),
+        cmd("androfus --vault-decrypt <SRC.avlt> <DIR>", "Decrypt an exclusive AndroVault .avlt container"),
+        cmd("androfus --set-name <NAME>", "Customize application suite display name"),
         cmd("androfus --version", "Print the installed Androfus version"),
         "",
-        sec("AVAILABLE MODULES (FULL LINUX SUITE)"),
-        f"  {_c(BOLD, '1. Boot & Image Studio', enabled)}",
-        "     - Raw DD Flasher (Linux/Rescue/.img + verify) & Windows 10/11 Builder (Split WIM + Bypass)",
-        "     - Androy MultiBoot (GRUB2 UEFI+BIOS), Official OS Downloader, AndroBox VM (QEMU/KVM)",
-        "     - Ghost Read-Only Mounter & Image Shrinker (zstd / xz / gzip / zero-trim)",
-        f"  {_c(BOLD, '2. Disks, Partitions & Forensics', enabled)}",
-        "     - Formatter (exFAT/FAT32/NTFS/ext4), Partition Manager (GPT/MBR), Hex Sector Viewer",
-        "     - Bad-Sector Scanner, 1:1 IMG Cloner, Benchmark Pro, Fake-Capacity Tester, Secure Wiper",
-        f"  {_c(BOLD, '3. Storage Utilities', enabled)}",
-        "     - Storage Analyzer, SHA-256 Duplicate Finder, USB Junk Cleaner, Batch Renamer",
-        f"  {_c(BOLD, '4. Security & Network', enabled)}",
-        "     - AndroVault AES-256-GCM (.avlt), Autorun Vaccine, Malware Triage/Quarantine",
-        "     - BadUSB Guard (HID/udev monitor) & Wi-Fi USB HTTP Server (LAN + optional PIN)",
-        f"  {_c(BOLD, '5. Hardware, Kernel & Self-Test', enabled)}",
-        "     - Serial UART Console, ADB/Fastboot + APK Extractor, USB Descriptors & History",
-        "     - Kernel dmesg/udev Monitor, Power & Thermal Sensors, Auto-Triage Self-Test, Script Runner",
-        f"  {_c(BOLD, '6. Linux NFC Lab', enabled)}",
-        "     - USB Reader Detection (ACR122U/libnfc/PC-SC) + NDEF URI/Text Encoder & Decoder",
+        sec("15 USB ENGINEERING MODULES"),
+        f"  {_c(BOLD, '1-2. Grabación USB, Multi-USB & MultiBoot (GRUB2 + Ventoy)', enabled)}",
+        "     - ISO/IMG/RAW/gzip/xz/zstd auto-decompress, Windows 10/11 (Split WIM + Bypass),",
+        "       UEFI/BIOS/Secure Boot, Linux Live persistence, post-flash verify, simultaneous multi-USB.",
+        f"  {_c(BOLD, '3-4. Gestor de Particiones (estilo GParted) & Formateo (12 FS)', enabled)}",
+        "     - Create/delete/resize/copy partitions, label, UUID, GPT<->MBR convert, flags, mount;",
+        "       FAT16/FAT32/exFAT/NTFS/ext2/ext3/ext4/Btrfs/XFS/F2FS/UDF/Swap, cluster & secure erase.",
+        f"  {_c(BOLD, '5-8. Diagnóstico, Benchmarks (KDiskMark), Clonado y Recuperación', enabled)}",
+        "     - Badblocks, Fake-USB test, SMART, thermals, I/O errors, stability, auto-diagnosis;",
+        "       Seq/4K IOPS/latency/sustained curves; USB-to-USB, ddrescue .map, rsync, sfdisk backup;",
+        "       Signature carving + preview, lost partitions, FS/GPT/MBR repair & recovery reports.",
+        f"  {_c(BOLD, '9-12. Inspector USB, Monitorización, Seguridad, Vault Ultra & Avanzadas', enabled)}",
+        "     - VID/PID, endpoints, drivers, USB tree, live R/W monitor & logs, Whitelist/Blacklist,",
+        "       USBGuard, ClamAV, GPG, LUKS2, BadUSB guard, AndroVault Ultra, Hex LBA, Compare, Hashes.",
+        f"  {_c(BOLD, '13-15. Serie UART, Herramientas Dev & Informes / Cola / Renombrado', enabled)}",
+        "     - CH340/CP210x/FTDI/PL2303 framing + log export, ADB/Fastboot/APK, MTP, HID, udev;",
+        "       1-click PDF/JSON/CSV/TXT reports, task queue & customizable application branding.",
         "",
-        sec("SAFETY & TIPS"),
-        "  • Privileged disk writes run inside /usr/libexec/androfus-helper via Polkit (pkexec).",
-        "  • System disks hosting /, /boot, /home, or internal SATA/NVMe are strictly blocked.",
-        "  • For UART serial ports without sudo: sudo usermod -aG dialout $USER (then re-login).",
-        f"  • Optional packs: {_c(DIM, 'sudo apt install wimtools grub-pc-bin grub-efi-amd64-bin qemu-system-x86 ovmf', enabled)}",
-        f"  • GitHub & issues: {_c(MINT, HOMEPAGE, enabled)}",
+        sec("SAFETY & SYSTEM PROTECTION"),
+        "  • Privileged block operations run inside /usr/libexec/androfus-helper via Polkit (pkexec).",
+        "  • OS disks hosting /, /boot, /home, or internal SATA/NVMe are strictly blocked.",
+        "  • Optional packs: sudo apt install smartmontools cryptsetup rsync gdisk btrfs-progs",
+        "                    xfsprogs f2fs-tools udftools clamav usbguard gddrescue testdisk",
+        f"  • GitHub: {_c(MINT, HOMEPAGE, enabled)}",
     ]
     return banner + "\n" + "\n".join(body)
 
@@ -178,7 +199,7 @@ def render_progress_bar(
 
 
 class _TerminalMenu:
-    """Categorized interactive terminal menu session exposing all Androfus Linux tools."""
+    """Categorized interactive terminal menu session exposing all 15 Androfus USB modules."""
 
     def __init__(self, input_fn: Callable[[str], str], output: TextIO) -> None:
         self._input = input_fn
@@ -214,7 +235,7 @@ class _TerminalMenu:
             return 0
 
     def _print_box(self, title: str, rows: list[tuple[str, str]]) -> None:
-        width = 68
+        width = 72
         self.write(_c(GREEN, f"╭─ {title} {'─' * max(1, width - len(title) - 3)}╮", self._color))
         for key, label in rows:
             key_fmt = _c(BRIGHT_GREEN, f"[{key}]", self._color)
@@ -226,6 +247,7 @@ class _TerminalMenu:
     def _print_header_and_menu(self) -> None:
         usbs = self._safe_usb_list()
         serials = self._safe_serial_count()
+        app_name = get_app_name()
         self.write("")
         mini_usb = (
             "   ▄████▄   ",
@@ -234,23 +256,23 @@ class _TerminalMenu:
             "  ▀██████▀  ",
         )
         header_info = [
-            _c(GREEN, f"ANDROFUS INTERACTIVE MENU  •  v{__version__}", self._color),
-            _c(BRIGHT_GREEN, "All 23 Tools — Boot, Disk Lab, Storage, Security, Kernel & NFC", self._color),
-            _c(DIM, f"Detected: {len(usbs)} removable USB drive(s)  |  {serials} serial port(s)", self._color),
+            _c(GREEN, f"{app_name.upper()} TERMINAL MENU  •  v{__version__}", self._color),
+            _c(BRIGHT_GREEN, "15-Module Linux USB Engineering Suite", self._color),
+            _c(DIM, f"Detected: {len(usbs)} removable USB drive(s)  |  {serials} UART port(s)", self._color),
             _c(DIM, "Type 'h' for help, 'g' for Desktop GUI, or '0' to exit.", self._color),
         ]
         for u_line, h_line in zip(mini_usb, header_info):
             self.write(f"  {_c(GREEN, u_line, self._color)}  {h_line}")
 
         self._print_box(
-            "MAIN CATEGORIES",
+            "MAIN CATEGORIES [1-6]",
             [
-                ("1", "ISO & Boot Studio (Flash, Win11, MultiBoot, OS DL, VM, Shrink)"),
-                ("2", "Disks & Forensics (Format, Partitions, Hex, Bench, Wipe, Hash)"),
-                ("3", "Storage Utilities (Analyzer, Duplicates, Cleaner, Batch Rename)"),
-                ("4", "Security & Network (AndroVault, Vaccine, BadUSB, Wi-Fi Server)"),
-                ("5", "Hardware, Kernel & Self-Test (UART, ADB/APK, dmesg, Scripts)"),
-                ("6", "Linux NFC Lab (USB Readers & NDEF URI/Text Encoder/Decoder)"),
+                ("1", "Grabación USB & MultiBoot (ISO/Multi-USB, Win11, GRUB2/Ventoy)"),
+                ("2", "Particiones & Formateo (Estilo GParted, 12 FS, Clúster, Wipe)"),
+                ("3", "Diagnóstico, Benchmarks, Clonado y Recuperación"),
+                ("4", "Inspector USB, Monitor, AndroVault Ultra, LUKS2 & Seguridad"),
+                ("5", "Almacenamiento Avanzado (Hex LBA, Comparador, Hash, Limpieza)"),
+                ("6", "Serie UART, DevTools (ADB/MTP/udev), Informes y Nombre App"),
                 ("g", "Launch GTK4 Desktop GUI"),
                 ("h", "Show Full Help (androfus help)"),
                 ("0", "Exit (or q)"),
@@ -320,508 +342,617 @@ class _TerminalMenu:
         dispatch = {
             "boot": self._dispatch_boot,
             "disks": self._dispatch_disks,
-            "storage": self._dispatch_storage,
+            "diag": self._dispatch_diag,
             "security": self._dispatch_security,
-            "hardware": self._dispatch_hardware,
-            "nfc": self._dispatch_nfc,
+            "storage": self._dispatch_storage,
+            "devmgmt": self._dispatch_devmgmt,
         }
         handler = dispatch.get(category)
         if handler is None:
             raise ValueError(f"Unknown tool category: {category}")
         handler(sub)
 
-    # ---- Category 1: ISO & Boot Studio ----
-    def _menu_boot_studio(self) -> None:
+    # ---- 1. Grabación USB & MultiBoot ----
+    def _menu_boot(self) -> None:
         self._print_box(
-            "1. ISO & BOOT STUDIO",
+            "1. GRABACIÓN USB & MULTIBOOT",
             [
-                ("1", "Flash ISO / IMG to USB (RAW DD Mode)"),
-                ("2", "Create Windows 10/11 Bootable USB (GPT/MBR + Bypass)"),
-                ("3", "Androy MultiBoot Studio (GRUB2 UEFI+BIOS & /isos/)"),
-                ("4", "Official OS ISO Downloader"),
-                ("5", "AndroBox VM (Boot ISO or USB in QEMU/KVM)"),
-                ("6", "Ghost Read-Only Mounter & Image Shrinker (zstd/xz/trim)"),
-                ("7", "Inspect ISO / IMG Metadata"),
-                ("0", "Back to main menu"),
+                ("1", "Grabador ISO/IMG/RAW (Auto-descompresión, Multi-USB, Persistencia)"),
+                ("2", "Instalador Windows 10/11 (WIM Split >4 GiB + Bypass Win11)"),
+                ("3", "MultiBoot Studio (GRUB2 & Ventoy + Categorías + Persistencia)"),
+                ("4", "Descargador Oficial de Distros Linux (Debian/Ubuntu/Fedora/Arch…)"),
+                ("5", "Inspeccionar imagen ISO/IMG (SO, UEFI/Legacy/Secure Boot, ETA)"),
+                ("0", "Volver"),
             ],
         )
-        sub = self.ask("Boot Studio option", default="0")
-        self._dispatch_boot(sub)
+        sub = self.ask("Select tool")
+        if sub != "0" and sub:
+            self._dispatch_boot(sub)
 
     def _dispatch_boot(self, sub: str) -> None:
         if sub == "1":
-            iso_path = self.ask("Path to ISO or IMG file")
-            if not iso_path or not os.path.isfile(iso_path):
-                self.write(_c(RED, "Image file not found.", self._color))
+            iso = self.ask("Ruta ISO / IMG / RAW (.gz/.xz/.zst/.zip)")
+            if not iso:
                 return
-            dev_path, dry = self._pick_target_usb()
-            if not dev_path:
+            multi = self.ask_yes_no("¿Grabar en MÚLTIPLES USBs a la vez?", default=False)
+            if multi:
+                devices = self._print_usb_table()
+                raw = self.ask("Números USB separados por coma (ej: 1,2) o 'd' para dry-run")
+                if raw.lower() in {"d", "dry"}:
+                    self._run_helper(["flash-multi", "--iso", iso, "--devices", "/dev/sdX", "/dev/sdY", "--dry-run"])
+                    return
+                picks = [devices[int(x.strip()) - 1].path for x in raw.split(",") if x.strip().isdigit() and 0 < int(x.strip()) <= len(devices)]
+                if picks:
+                    args = ["flash-multi", "--iso", iso, "--devices", *picks]
+                    if self.ask_yes_no("¿Verificar SHA-256 tras grabar?", default=True):
+                        args.append("--verify")
+                    self._run_helper(args)
                 return
-            verify = self.ask_yes_no("Verify SHA-256 after flashing?", default=False)
-            if dry or self.ask_yes_no(f"ERASE ALL DATA on {dev_path}?"):
-                args = ["flash-raw", "--iso", iso_path, "--device", dev_path]
-                if verify:
-                    args.append("--verify")
+            dev, dry = self._pick_target_usb()
+            if not dev:
+                return
+            args = ["flash-raw", "--iso", iso, "--device", dev]
+            if self.ask_yes_no("¿Verificar SHA-256 tras grabar?", default=True):
+                args.append("--verify")
+            if dry:
+                args.append("--dry-run")
+            if self._run_helper(args) and self.ask_yes_no("¿Añadir partición casper-rw (Linux Live persistente)?", default=False):
+                sz = self.ask("Tamaño persistencia en MiB", "1024")
+                pargs = ["linux-persistence", "--device", dev, "--size-mb", sz]
                 if dry:
-                    args.append("--dry-run")
-                self._run_helper(args)
+                    pargs.append("--dry-run")
+                self._run_helper(pargs)
         elif sub == "2":
-            iso_path = self.ask("Path to Windows 10/11 ISO")
-            if not iso_path or not os.path.isfile(iso_path):
-                self.write(_c(RED, "ISO file not found.", self._color))
+            iso = self.ask("Ruta ISO de Windows 10/11")
+            if not iso:
                 return
-            dev_path, dry = self._pick_target_usb()
-            if not dev_path:
+            dev, dry = self._pick_target_usb()
+            if not dev:
                 return
-            scheme = self.ask("Partition scheme (gpt/mbr)", default="gpt").lower()
-            label = self.ask("Volume label", default="ANDROFUS_WIN")
-            bypass = self.ask_yes_no("Inject Win11 bypass XML?", default=True)
-            if dry or self.ask_yes_no(f"ERASE ALL DATA on {dev_path}?"):
-                args = ["flash-windows", "--iso", iso_path, "--device", dev_path, "--scheme", scheme, "--label", label]
-                if not bypass:
-                    args.append("--no-bypass")
-                if dry:
-                    args.append("--dry-run")
-                self._run_helper(args)
+            scheme = self.ask("Esquema de partición (gpt/mbr)", "gpt").lower()
+            bypass = self.ask_yes_no("¿Aplicar bypass TPM/RAM/SecureBoot Win11?", default=True)
+            args = ["flash-windows", "--iso", iso, "--device", dev, "--scheme", scheme]
+            if not bypass:
+                args.append("--no-bypass")
+            if dry:
+                args.append("--dry-run")
+            self._run_helper(args)
         elif sub == "3":
-            self.write("  [a] Init MultiBoot USB  [b] List /isos/  [c] Copy ISO  [d] Preview grub.cfg")
-            op = self.ask("MultiBoot action", default="d").lower()
+            self.write("  a) Crear USB MultiBoot GRUB2   b) Instalar Ventoy   c) Listar/Copiar/Validar ISO   d) grub.cfg")
+            op = self.ask("Sub-opción", "c").lower()
             if op == "a":
-                dev_path, dry = self._pick_target_usb()
-                if dev_path:
-                    fs = self.ask("FS (exfat/fat32/ntfs/ext4)", default="exfat")
-                    lbl = self.ask("Label", default="ANDROFUS_ISO")
-                    args = ["create-multiboot", "--device", dev_path, "--fs", fs, "--label", lbl]
+                dev, dry = self._pick_target_usb()
+                if dev:
+                    fs = self.ask("FS datos (exfat/fat32/ext4)", "exfat")
+                    title = self.ask("Título menú", "Androfus MultiBoot Studio")
+                    args = ["create-multiboot", "--device", dev, "--fs", fs, "--menu-title", title]
                     if dry:
                         args.append("--dry-run")
-                    if dry or self.ask_yes_no(f"ERASE ALL DATA on {dev_path}?"):
-                        self._run_helper(args)
+                    self._run_helper(args)
             elif op == "b":
-                mp = self.ask("USB mountpoint")
-                for name, sz in list_multiboot_isos(mp):
-                    self.write(f"  • {name} ({format_bytes(sz)})")
+                dev, dry = self._pick_target_usb()
+                if dev:
+                    args = ["multiboot-ventoy", "--device", dev] + (["--dry-run"] if dry else [])
+                    self._run_helper(args)
             elif op == "c":
-                src = self.ask("Source ISO")
-                mp = self.ask("USB mountpoint")
-                if os.path.isfile(src) and os.path.isdir(mp):
-                    dst = copy_iso_to_multiboot(src, mp)
-                    self.write(_c(GREEN, f"[OK] Copied to {dst}", self._color))
+                mp = self.ask("Punto de montaje USB MultiBoot")
+                if not mp:
+                    return
+                for rel_name, sz in list_multiboot_isos(mp):
+                    self.write(f"  • {rel_name} ({format_bytes(sz)})")
+                if self.ask_yes_no("¿Importar una ISO?", default=False):
+                    iso_src = self.ask("Ruta ISO")
+                    cat = self.ask(f"Categoría {MULTIBOOT_CATEGORIES}", "Linux Live")
+                    ok, msg = validate_multiboot_iso(iso_src)
+                    self.write(f"  Validación: {msg}")
+                    if ok:
+                        dst = copy_iso_to_multiboot(iso_src, mp, category=cat)
+                        self.write(_c(GREEN, f"[OK] Copiada a {dst}", self._color))
+                elif self.ask_yes_no("¿Eliminar una ISO?", default=False):
+                    rm_name = self.ask("Nombre exacto archivo ISO")
+                    self.write("Eliminada" if remove_multiboot_iso(mp, rm_name) else "No encontrada")
             elif op == "d":
-                self.write(generate_grub_cfg(self.ask("Label", default="ANDROFUS_ISO")))
+                self.write(generate_grub_cfg(menu_title=f"{get_app_name()} MultiBoot Studio"))
         elif sub == "4":
-            for idx, entry in enumerate(OS_CATALOG, start=1):
-                self.write(f"  [{idx}] {entry.name} ({entry.approx_size}) — {entry.category}")
-            pick = self.ask("Select ISO number to download (empty to cancel)")
+            for i, e in enumerate(OS_CATALOG, start=1):
+                self.write(f"  {i:>2}. {e.name} [{e.category}] — {e.version} ({e.size_hint})")
+            pick = self.ask("Número de distro (vacío para cancelar)")
             if pick.isdigit() and 1 <= int(pick) <= len(OS_CATALOG):
                 entry = OS_CATALOG[int(pick) - 1]
-                dst = self.ask("Destination file path", default=os.path.join(os.path.expanduser("~"), os.path.basename(entry.url)))
-                download_iso(entry.url, dst, progress_cb=lambda p, m, s: self.write(render_progress_bar(p, m, s, color=self._color)))
+                out = self.ask("Carpeta descarga", os.path.expanduser("~/Downloads"))
+                path = download_iso(entry, out, progress_cb=lambda p, m, s: self.write(render_progress_bar(p, m, s, color=self._color)))
+                self.write(_c(GREEN, f"[OK] Guardada en {path}", self._color))
         elif sub == "5":
-            caps = detect_vm_capabilities()
-            self.write(f"QEMU: {caps.qemu_path or 'Not installed'} | KVM: {caps.kvm_available} | OVMF: {bool(caps.ovmf_code_path)}")
-            iso_path = self.ask("Path to bootable ISO (empty to cancel)")
-            if iso_path:
-                proc = launch_vm(iso_path, source_type="iso")
-                self.write(_c(GREEN, f"[VM] Started PID {proc.pid}", self._color))
-        elif sub == "6":
-            self.write("  [a] Mount ISO RO  [b] Unmount  [c] List mounts  [d] Shrink/Compress image")
-            op = self.ask("Action", default="c").lower()
-            if op == "a":
-                src = self.ask("ISO/IMG path")
-                mp = self.ask("Mountpoint", default="/mnt/androfus_ro")
-                dry = self.ask_yes_no("Dry-run?", default=False)
-                args = ["mount-ro", "--source", src, "--mountpoint", mp, "--loop"] + (["--dry-run"] if dry else [])
-                self._run_helper(args)
-            elif op == "b":
-                mp = self.ask("Mountpoint", default="/mnt/androfus_ro")
-                self._run_helper(["unmount-path", "--mountpoint", mp])
-            elif op == "c":
-                for m in list_active_mounts(filter_prefix=None):
-                    if m.source.startswith(("/dev/sd", "/dev/loop")):
-                        self.write(f"  • {m.source} -> {m.target} ({m.fstype}, {m.options})")
-            elif op == "d":
-                src = self.ask("Source .img/.iso path")
-                method = self.ask("Method (zstd/xz/gzip/trim)", default="zstd")
-                dst = self.ask("Destination path", default=f"{src}.{method}")
-                res = shrink_and_compress_image(src, dst, method=method)
-                self.write(_c(GREEN, f"[OK] {res}", self._color))
-        elif sub == "7":
-            path = self.ask("Path to ISO or IMG file")
-            if not path or not os.path.isfile(path):
-                self.write(_c(RED, "File not found.", self._color))
-                return
-            info = inspect_image(path)
-            self.write(_c(GREEN, "\nImage Analysis:", self._color))
-            self.write(f"  File       : {info.filename}")
-            self.write(f"  Size       : {format_bytes(info.size_bytes)}")
-            self.write(f"  Kind       : {info.kind.upper()}")
-            self.write(f"  Mode       : {info.recommended_mode.upper()}")
-            self.write(f"  Large WIM  : {'Yes (> 4 GiB)' if info.has_large_wim else 'No'}")
-            self.write(f"  Summary    : {info.summary}")
+            path = self.ask("Ruta imagen ISO/IMG/RAW")
+            if path:
+                info = inspect_image(path)
+                for k, v in info.__dict__.items():
+                    self.write(f"  {k:<18}: {v}")
 
-    # ---- Category 2: Disks & Forensics ----
-    def _menu_disks_forensics(self) -> None:
+    # ---- 2. Particiones & Formateo ----
+    def _menu_disks(self) -> None:
         self._print_box(
-            "2. DISKS & FORENSICS",
+            "2. PARTICIONES & FORMATEO (12 FS)",
             [
-                ("1", "List & Inspect Removable USB Drives"),
-                ("2", "Format USB Drive (exFAT / FAT32 / NTFS / ext4)"),
-                ("3", "Partition Manager (Inspect / Create GPT-MBR / Add / Delete)"),
-                ("4", "Hex Sector Viewer & Boot Signature Decoder"),
-                ("5", "Bad-Sectors Scanner & 1:1 IMG Cloner"),
-                ("6", "USB Benchmark Pro & Fake-Capacity Detector"),
-                ("7", "Secure Data Wiper (Zero / Random / DoD-3 / Free Space)"),
-                ("8", "File Checksum Verifier (SHA-256 / SHA-512 / MD5 / SHA-1)"),
-                ("0", "Back to main menu"),
+                ("1", "Listar unidades USB seguras detectadas"),
+                ("2", "Formateador USB (FAT16/FAT32/exFAT/NTFS/EXT2-4/Btrfs/XFS/F2FS/UDF/Swap)"),
+                ("3", "Borrado Seguro USB (Zero / CSPRNG / DoD-3 / TRIM)"),
+                ("4", "Gestor de Particiones (GPT/MBR, Crear, Redimensionar, Etiqueta, UUID, Flags)"),
+                ("5", "Convertir tabla GPT <-> MBR o copiar partición"),
+                ("0", "Volver"),
             ],
         )
-        sub = self.ask("Disks & Forensics option", default="0")
-        self._dispatch_disks(sub)
+        sub = self.ask("Select tool")
+        if sub != "0" and sub:
+            self._dispatch_disks(sub)
 
     def _dispatch_disks(self, sub: str) -> None:
         if sub == "1":
             self._print_usb_table()
         elif sub == "2":
-            dev_path, dry = self._pick_target_usb()
-            if dev_path:
-                fs = self.ask("Filesystem (exfat/fat32/ntfs/ext4)", default="exfat")
-                sch = self.ask("Scheme (gpt/mbr)", default="gpt")
-                lbl = self.ask("Label", default="ANDROFUS")
-                if dry or self.ask_yes_no(f"FORMAT {dev_path}?"):
-                    args = ["format", "--device", dev_path, "--fs", fs, "--scheme", sch, "--label", lbl]
-                    if dry:
-                        args.append("--dry-run")
-                    self._run_helper(args)
-        elif sub == "3":
-            dev_path, dry = self._pick_target_usb()
-            if not dev_path:
+            for f in list_supported_filesystems():
+                self.write(f"  • {f['id']:<7} ({'OK' if f['available'] else 'falta ' + str(f['pkg'])})")
+            dev, dry = self._pick_target_usb()
+            if not dev:
                 return
-            op = self.ask("Action (inspect/table/add/delete)", default="inspect").lower()
-            if op == "inspect" and not dry:
-                rep = inspect_disk_partitions(dev_path)
-                self.write(f"Table: {rep.table_type}\n{rep.raw_summary}")
-            elif op == "table":
-                sch = self.ask("Scheme (gpt/mbr)", default="gpt")
-                args = ["partition-table", "--device", dev_path, "--scheme", sch] + (["--dry-run"] if dry else [])
-                self._run_helper(args)
-            elif op == "add":
-                fs = self.ask("FS", default="fat32")
-                args = ["partition-add", "--device", dev_path, "--fs", fs] + (["--dry-run"] if dry else [])
-                self._run_helper(args)
-            elif op == "delete":
-                num = self.ask("Partition number", default="1")
-                args = ["partition-delete", "--device", dev_path, "--number", num] + (["--dry-run"] if dry else [])
-                self._run_helper(args)
-        elif sub == "4":
-            src = self.ask("File path (or leave empty to pick USB)")
-            lba = int(self.ask("LBA sector", default="0"))
-            if src and os.path.isfile(src):
-                res = read_file_or_device_sectors(src, lba=lba, count=1)
-                self.write("Signatures: " + " | ".join(res.signatures))
-                self.write(res.hex_dump)
-            else:
-                dev_path, dry = self._pick_target_usb()
-                if dev_path:
-                    args = ["read-sector", "--device", dev_path, "--lba", str(lba)] + (["--dry-run"] if dry else [])
-                    self._run_helper(args)
-        elif sub == "5":
-            op = self.ask("scan or clone", default="scan").lower()
-            dev_path, dry = self._pick_target_usb()
-            if not dev_path:
-                return
-            if op == "clone":
-                out_img = self.ask("Output .img", default="androfus_backup.img")
-                args = ["clone-to-img", "--device", dev_path, "--output", out_img] + (["--dry-run"] if dry else [])
-            else:
-                args = ["scan-badblocks", "--device", dev_path] + (["--dry-run"] if dry else [])
+            fs = self.ask("Sistema de archivos", "exfat").lower()
+            scheme = self.ask("Tabla (gpt/mbr)", "gpt").lower()
+            label = self.ask("Etiqueta", "ANDROFUS")
+            cluster = self.ask("Tamaño clúster (auto/4K/16K/32K/64K)", "auto")
+            full = self.ask_yes_no("¿Sobrescritura completa inicial?", default=False)
+            args = ["format", "--device", dev, "--fs", fs, "--scheme", scheme, "--label", label, "--cluster", cluster]
+            if full:
+                args.append("--full-wipe")
+            if dry:
+                args.append("--dry-run")
             self._run_helper(args)
-        elif sub == "6":
-            mp = self.ask("Mounted USB directory")
-            if not os.path.isdir(mp):
-                self.write(_c(RED, "Directory not found.", self._color))
-                return
-            op = self.ask("bench or fake-test", default="bench").lower()
-            mb = int(self.ask("Size in MiB", default="32"))
-            if op == "fake-test":
-                res_f = run_fake_capacity_test(mp, size_mb=mb)
-                self.write(res_f.summary)
-            else:
-                res_b = run_usb_benchmark(mp, size_mb=mb)
-                self.write(f"Write: {res_b.write_mb_s} MiB/s | Read: {res_b.read_mb_s} MiB/s")
-        elif sub == "7":
-            op = self.ask("disk (destructive) or freespace", default="disk").lower()
-            if op == "freespace":
-                mp = self.ask("Mounted directory")
-                out = wipe_free_space(mp, mode="zero", max_mb=32)
-                self.write(f"[OK] {out}")
-            else:
-                dev_path, dry = self._pick_target_usb()
-                if dev_path:
-                    mode = self.ask("Mode (zero/random/dod3)", default="zero")
-                    if dry or self.ask_yes_no(f"WIPE ALL DATA on {dev_path}?"):
-                        args = ["secure-wipe", "--device", dev_path, "--mode", mode] + (["--dry-run"] if dry else [])
-                        self._run_helper(args)
-        elif sub == "8":
-            path = self.ask("File path to checksum")
-            if path and os.path.isfile(path):
-                algo = self.ask("Algorithm (sha256/sha512/md5/sha1)", default="sha256").lower()
-                expected = self.ask("Expected hash (optional)").lower()
-                digest = compute_checksum(path, algo)
-                self.write(f"  {algo.upper()}: {digest}")
-                if expected:
-                    self.write(_c(GREEN if digest == expected else RED, "  MATCH!" if digest == expected else "  MISMATCH!", self._color))
-
-    # ---- Category 3: Storage Utilities ----
-    def _menu_storage(self) -> None:
-        self._print_box(
-            "3. STORAGE UTILITIES",
-            [
-                ("1", "Storage Analyzer (Categories, Top Folders, Largest Files)"),
-                ("2", "SHA-256 Duplicate Finder & Cleaner"),
-                ("3", "USB Junk Cleaner (.DS_Store, ._, Thumbs.db, $RECYCLE.BIN)"),
-                ("4", "Batch File Renamer"),
-                ("0", "Back to main menu"),
-            ],
-        )
-        sub = self.ask("Storage option", default="0")
-        self._dispatch_storage(sub)
-
-    def _dispatch_storage(self, sub: str) -> None:
-        if sub not in {"1", "2", "3", "4"}:
-            return
-        folder = self.ask("Target directory")
-        if not folder or not os.path.isdir(folder):
-            self.write(_c(RED, "Directory not found.", self._color))
-            return
-        if sub == "1":
-            rep = analyze_storage(folder)
-            self.write(f"Total: {format_bytes(rep.total_bytes)} | Files: {rep.file_count} | Dirs: {rep.dir_count}")
-            for cat, sz in rep.categories.items():
-                self.write(f"  {cat:<18} {format_bytes(sz)}")
-        elif sub == "2":
-            groups, reclaim = find_duplicates(folder)
-            self.write(f"Groups: {len(groups)} | Reclaimable: {format_bytes(reclaim)}")
-            for g in groups:
-                self.write(f"  [{format_bytes(g.size_bytes)}] {', '.join(g.paths)}")
         elif sub == "3":
-            junk = scan_usb_junk(folder)
-            self.write(f"Found {len(junk)} junk items.")
-            for p, sz in junk:
-                self.write(f"  • {p} ({format_bytes(sz)})")
-            if junk and self.ask_yes_no("Delete detected junk?", default=False):
-                cnt, _ = clean_usb_junk([p for p, _ in junk])
-                self.write(f"Cleaned {cnt} items.")
+            if self.ask_yes_no("¿Triturar solo espacio libre de USB ya montado?", default=False):
+                mp = self.ask("Punto de montaje")
+                if mp:
+                    self.write(str(wipe_free_space(mp)))
+                return
+            dev, dry = self._pick_target_usb()
+            if dev:
+                mode = self.ask("Modo (zero/random/dod3/trim)", "zero")
+                self._run_helper(["secure-wipe", "--device", dev, "--mode", mode] + (["--dry-run"] if dry else []))
         elif sub == "4":
-            prefix = self.ask("Prefix")
-            suffix = self.ask("Suffix")
-            seq = self.ask_yes_no("Add sequence number?", default=False)
-            plan = preview_batch_rename(folder, prefix=prefix, suffix=suffix, number_seq=seq)
-            for op in plan:
-                self.write(f"  {os.path.basename(op.src)} -> {os.path.basename(op.dst)}")
-            if plan and self.ask_yes_no("Apply rename plan?", default=False):
-                cnt, _ = apply_batch_rename(plan)
-                self.write(f"Renamed {cnt} files.")
+            self.write("  a) Ver mapa   b) Crear tabla   c) Crear part   d) Redim   e) Etiqueta   f) UUID   g) Flag   h) Borrar")
+            op = self.ask("Acción", "a").lower()
+            if op == "a":
+                devs = self._print_usb_table()
+                c = self.ask("Número USB", "1")
+                if c.isdigit() and 1 <= int(c) <= len(devs):
+                    rep = inspect_disk_partitions(devs[int(c) - 1].path)
+                    self.write(f"Tabla: {rep.table_type} | Dispositivo: {rep.device}")
+                    for seg in rep.segments:
+                        kind_txt = "FREE" if seg.is_free else seg.fstype
+                        self.write(f"  {seg.path:<14} {kind_txt:<12} {format_bytes(seg.size_bytes):>10}  {seg.label} {seg.flags}")
+                    self.write(rep.raw_summary)
+            else:
+                dev, dry = self._pick_target_usb()
+                if not dev:
+                    return
+                extra = ["--dry-run"] if dry else []
+                if op == "b":
+                    self._run_helper(["partition-table", "--device", dev, "--scheme", self.ask("gpt/mbr", "gpt"), *extra])
+                elif op == "c":
+                    self._run_helper(["partition-add", "--device", dev, "--fs", self.ask("FS", "exfat"), "--start", self.ask("Inicio", "1MiB"), "--end", self.ask("Fin", "100%"), *extra])
+                elif op == "d":
+                    self._run_helper(["partition-resize", "--device", dev, "--number", self.ask("Nº partición", "1"), "--new-end", self.ask("Nuevo fin (ej: 50%)", "50%"), *extra])
+                elif op == "e":
+                    self._run_helper(["partition-label", "--device", dev, "--number", self.ask("Nº", "1"), "--label", self.ask("Etiqueta", "USB"), *extra])
+                elif op == "f":
+                    self._run_helper(["partition-uuid", "--device", dev, "--number", self.ask("Nº", "1"), "--uuid", self.ask("UUID (vacío=auto)", ""), *extra])
+                elif op == "g":
+                    self._run_helper(["partition-flag", "--device", dev, "--number", self.ask("Nº", "1"), "--flag", self.ask("Flag (boot/esp/msftdata)", "boot"), *extra])
+                elif op == "h":
+                    self._run_helper(["partition-delete", "--device", dev, "--number", self.ask("Nº", "1"), *extra])
+        elif sub == "5":
+            op = self.ask("a) Convertir GPT <-> MBR   b) Copiar partición", "a").lower()
+            dev, dry = self._pick_target_usb()
+            if not dev:
+                return
+            extra = ["--dry-run"] if dry else []
+            if op == "a":
+                self._run_helper(["partition-convert", "--device", dev, "--target", self.ask("Destino (gpt/mbr)", "gpt"), *extra])
+            else:
+                src_n = self.ask("Nº partición origen", "1")
+                dst_d, dry2 = self._pick_target_usb()
+                if dst_d:
+                    self._run_helper(["partition-copy", "--src-device", dev, "--src-num", src_n, "--dst-device", dst_d, "--dst-num", self.ask("Nº destino", "1"), *(["--dry-run"] if (dry or dry2) else [])])
 
-    # ---- Category 4: Security & Network ----
-    def _menu_security_net(self) -> None:
+    # ---- 3. Diagnóstico, Benchmarks, Clonado & Recuperación ----
+    def _menu_diag(self) -> None:
         self._print_box(
-            "4. SECURITY & NETWORK",
+            "3. DIAGNÓSTICO, BENCHMARKS, CLONADO Y RECUPERACIÓN",
             [
-                ("1", "AndroVault AES-256-GCM Encrypt (.avlt)"),
-                ("2", "AndroVault AES-256-GCM Decrypt (.avlt)"),
-                ("3", "Autorun Vaccine & USB Malware Triage / Quarantine"),
-                ("4", "BadUSB Guard (List Connected USB HID Keyboards/Devices)"),
-                ("5", "Wi-Fi USB HTTP Server (Share Folder over LAN)"),
-                ("0", "Back to main menu"),
+                ("1", "Autodiagnóstico SMART, temperatura, errores E/S y estabilidad"),
+                ("2", "Escaneo de bloques defectuosos y detector USB capacidad falsa"),
+                ("3", "Benchmark completo (Seq R/W, 4K IOPS, Latencia, Comparador)"),
+                ("4", "Clonado USB-to-USB, Imagen 1:1, Rescate (.map) y Rsync incremental"),
+                ("5", "Copia / Restauración de tablas de particiones (sfdisk)"),
+                ("6", "Recuperación y Reparación (Carving, Particiones perdidas, FS/GPT/MBR)"),
+                ("0", "Volver"),
             ],
         )
-        sub = self.ask("Security & Network option", default="0")
-        self._dispatch_security(sub)
+        sub = self.ask("Select tool")
+        if sub != "0" and sub:
+            self._dispatch_diag(sub)
+
+    def _dispatch_diag(self, sub: str) -> None:
+        if sub == "1":
+            devs = self._print_usb_table()
+            if not devs:
+                return
+            idx = self.ask("Número USB", "1")
+            dev = devs[int(idx) - 1] if idx.isdigit() and 1 <= int(idx) <= len(devs) else devs[0]
+            diag = run_auto_device_diagnosis(dev.path)
+            smart_t = read_smart_data(dev.path).get("temperature_c")
+            self.write(f"Estado: {diag['overall']} | Temp SMART: {smart_t} | Issues: {diag['issues']}")
+            io_stats = read_io_errors_and_stats(dev.name)
+            self.write(f"Stats E/S: {io_stats}")
+            if dev.active_mountpoints:
+                self.write(f"Estabilidad: {run_stability_analysis(dev.active_mountpoints[0], samples=4)}")
+        elif sub == "2":
+            op = self.ask("a) Bad-sectors read scan   b) Fake-capacity wraparound test", "a").lower()
+            if op == "a":
+                dev, dry = self._pick_target_usb()
+                if dev:
+                    self._run_helper(["scan-badblocks", "--device", dev, "--max-mb", self.ask("Límite MiB (0=todo)", "256"), *(["--dry-run"] if dry else [])])
+            else:
+                mp = self.ask("Carpeta USB montada")
+                if mp:
+                    self.write(str(run_fake_capacity_test(mp, size_mb=int(self.ask("MiB prueba", "32")))))
+        elif sub == "3":
+            op = self.ask("a) Ejecutar suite KDiskMark   b) Historial/Comparar", "a").lower()
+            if op == "a":
+                mp = self.ask("Carpeta USB montada")
+                if mp:
+                    res = run_full_benchmark_suite(mp, size_mb=int(self.ask("Tamaño MiB", "32")))
+                    self.write(f"Seq R={res.seq_read_mb_s} MiB/s W={res.seq_write_mb_s} MiB/s | 4K IOPS R={res.rnd4k_read_iops} W={res.rnd4k_write_iops} | Lat={res.avg_latency_ms} ms")
+            else:
+                hist = load_benchmark_history()
+                for i, h in enumerate(hist[:8]):
+                    self.write(f"  {i}. {h.get('timestamp')} {h.get('target')} SeqR={h.get('seq_read_mb_s')} W={h.get('seq_write_mb_s')}")
+                if len(hist) >= 2:
+                    self.write(str(compare_benchmarks(hist[0], hist[1])))
+        elif sub == "4":
+            self.write("  a) USB -> USB   b) USB -> .img   c) Rescate reanudable (.map)   d) Backup rsync")
+            op = self.ask("Modo", "b").lower()
+            if op == "a":
+                s, dry = self._pick_target_usb()
+                d, dry2 = self._pick_target_usb()
+                if s and d:
+                    self._run_helper(["clone-usb-to-usb", "--src", s, "--dst", d, "--verify", *(["--dry-run"] if (dry or dry2) else [])])
+            elif op == "b":
+                dev, dry = self._pick_target_usb()
+                if dev:
+                    self._run_helper(["clone-to-img", "--device", dev, "--output", self.ask("Archivo .img salida", "/tmp/usb_backup.img"), *(["--dry-run"] if dry else [])])
+            elif op == "c":
+                s, dry = self._pick_target_usb()
+                if s:
+                    dst = self.ask("Imagen destino", "/tmp/rescue.img")
+                    self._run_helper(["clone-rescue", "--src", s, "--dst", dst, "--map", dst + ".map", *(["--dry-run"] if dry else [])])
+            else:
+                src = self.ask("Carpeta origen")
+                dst = self.ask("Carpeta destino USB")
+                if src and dst:
+                    from androfus.core.backup_lab import incremental_file_backup
+                    self.write(str(incremental_file_backup(src, dst)))
+        elif sub == "5":
+            op = self.ask("a) Exportar tabla (sfdisk)   b) Restaurar tabla", "a").lower()
+            dev, dry = self._pick_target_usb()
+            if not dev:
+                return
+            path = self.ask("Archivo .sfdisk", "/tmp/ptable.sfdisk")
+            cmd_name = "backup-ptable" if op == "a" else "restore-ptable"
+            flag = "--output" if op == "a" else "--input"
+            self._run_helper([cmd_name, "--device", dev, flag, path, *(["--dry-run"] if dry else [])])
+        elif sub == "6":
+            self.write("  a) Carving por firmas (en imagen/carpeta)   b) Particiones perdidas   c) Reparar FS/GPT/MBR")
+            op = self.ask("Acción", "a").lower()
+            if op == "a":
+                src = self.ask("Archivo imagen .img/.dd")
+                out = self.ask("Carpeta destino recuperación", "/tmp/androfus_carved")
+                if src:
+                    hits = carve_recoverable_files(src, output_dir=out)
+                    self.write(f"Recuperados: {len(hits)} archivos")
+                    export_recovery_report(hits, [], os.path.join(out, "recovery_report.txt"))
+            elif op == "b":
+                src = self.ask("Imagen o disco")
+                if src:
+                    parts = scan_lost_partitions(src)
+                    if not parts:
+                        self.write("No lost partition signatures found.")
+                    for p in parts:
+                        self.write(f"  LBA {p['lba']} (0x{int(p['offset']):X}): {p['type']}")
+            else:
+                subop = self.ask("Reparar (fs/gpt/mbr)", "fs").lower()
+                dev, dry = self._pick_target_usb()
+                if dev:
+                    extra = ["--dry-run"] if dry else []
+                    if subop == "fs":
+                        self._run_helper(["repair-fs", "--device", dev, "--number", self.ask("Nº partición", "1"), *extra])
+                    elif subop == "gpt":
+                        self._run_helper(["repair-gpt", "--device", dev, *extra])
+                    else:
+                        self._run_helper(["repair-mbr", "--device", dev, *extra])
+
+    # ---- 4. Inspector USB, Monitorización, Seguridad, Vault Ultra & LUKS2 ----
+    def _menu_security(self) -> None:
+        self._print_box(
+            "4. INSPECTOR USB, MONITOR, VAULT ULTRA, LUKS2 & SEGURIDAD",
+            [
+                ("1", "Inspector USB (VID/PID, Endpoints, Driver, Árbol USB)"),
+                ("2", "Monitorización Kernel USB (dmesg) y Tráfico R/W en vivo"),
+                ("3", "AndroVault Ultra (.avlt exclusivo Androfus) Cifrar / Descifrar"),
+                ("4", "Volúmenes Cifrados LUKS2 (Formatear / Abrir / Cerrar)"),
+                ("5", "Política USB (Autorizados/Bloqueados), USBGuard, ClamAV & GPG"),
+                ("6", "Vacuna Autorun, Malware USB, BadUSB HID, Montaje RO & Wi-Fi"),
+                ("0", "Volver"),
+            ],
+        )
+        sub = self.ask("Select tool")
+        if sub != "0" and sub:
+            self._dispatch_security(sub)
 
     def _dispatch_security(self, sub: str) -> None:
         if sub == "1":
-            src = self.ask("File or folder to encrypt")
-            dst = self.ask("Output .avlt path", default=f"{src}.avlt")
-            pwd = self.ask("Vault password")
-            self.write(str(encrypt_to_vault(src, dst, pwd)))
-        elif sub == "2":
-            src = self.ask("Path to .avlt file")
-            out_dir = self.ask("Output folder", default=".")
-            pwd = self.ask("Vault password")
-            self.write(str(decrypt_from_vault(src, out_dir, pwd)))
-        elif sub == "3":
-            mp = self.ask("Mounted USB directory")
-            self.write(f"Vaccine status: {check_autorun_vaccine(mp)}")
-            if self.ask_yes_no("Apply Autorun Vaccine?", default=True):
-                self.write(str(apply_autorun_vaccine(mp)))
-            findings = scan_usb_malware(mp)
-            self.write(f"Malware triage alerts: {len(findings)}")
-            for f in findings:
-                self.write(f"  [{f.severity}] {f.reason}: {f.path}")
-            if findings and self.ask_yes_no("Move flagged files to quarantine?", default=False):
-                moved, _ = quarantine_files(mp, [f.path for f in findings])
-                self.write(f"Quarantined {moved} files.")
-        elif sub == "4":
-            devs = list_usb_hid_devices()
-            self.write(f"USB HID devices ({len(devs)}):")
-            for d in devs:
-                self.write(f"  • [{d.vid_pid}] {d.manufacturer} {d.product} ({d.interface_info})")
-        elif sub == "5":
-            folder = self.ask("Folder to share", default=os.getcwd())
-            port = int(self.ask("Port", default="8080"))
-            pin = self.ask("Optional PIN (empty for open)")
-            srv = WifiUsbServer(folder, port=port, pin=pin)
-            url = srv.start()
-            self.write(_c(GREEN, f"Serving {folder} at {url}", self._color))
-            self.ask("Press Enter to stop HTTP server")
-            srv.stop()
-
-    # ---- Category 5: Hardware, Kernel & Triage ----
-    def _menu_hardware_kernel(self) -> None:
-        self._print_box(
-            "5. HARDWARE, KERNEL & SELF-TEST",
-            [
-                ("1", "List Serial UART Ports (/dev/ttyUSB*, /dev/ttyACM*)"),
-                ("2", "ADB & Fastboot Devices + Run Command / Extract APK"),
-                ("3", "USB Hardware Descriptors (sysfs VID:PID & Power)"),
-                ("4", "Recent Kernel USB Logs (dmesg / journalctl)"),
-                ("5", "Power & Thermal Sensors"),
-                ("6", "System Self-Test (Auto-Triage Dependencies)"),
-                ("7", "Script Runner (Presets & Custom Bash)"),
-                ("0", "Back to main menu"),
-            ],
-        )
-        sub = self.ask("Hardware / Kernel option", default="0")
-        self._dispatch_hardware(sub)
-
-    def _dispatch_hardware(self, sub: str) -> None:
-        if sub == "1":
-            ports = list_serial_ports() or []
-            if not ports:
-                self.write("No serial UART ports detected.")
-                return
-            for p in ports:
-                self.write(f"  • {p.display_name}")
-        elif sub == "2":
-            devices, tools = list_android_devices()
-            self.write(f"Tools: adb={tools.get('adb') or 'missing'}, fastboot={tools.get('fastboot') or 'missing'}")
-            for d in devices:
-                self.write(f"  • {d.display_name}")
-            action = self.ask("Action: 'cmd', 'apk', or Enter to skip")
-            if action == "cmd":
-                raw = self.ask("Command (e.g. adb shell getprop ro.product.model)")
-                if raw:
-                    tokens = shlex.split(raw)
-                    mode = tokens[0] if tokens[0] in {"adb", "fastboot"} else "adb"
-                    if tokens[0] in {"adb", "fastboot"}:
-                        tokens = tokens[1:]
-                    rc, out = run_fastboot_command(None, tokens) if mode == "fastboot" else run_adb_command(None, tokens)
-                    self.write(out or f"(code {rc})")
-            elif action == "apk":
-                pkgs, err = list_installed_packages(None)
-                for p in pkgs[:30]:
-                    self.write(f"  • {p}")
-                if err:
-                    self.write(err)
-                pkg = self.ask("Package name to pull")
-                if pkg:
-                    ok, msg = extract_apk(None, pkg, self.ask("Output dir", default="."))
-                    self.write(msg)
-        elif sub == "3":
             for d in list_usb_descriptors():
-                self.write(f"  [{d.vid_pid}] {d.manufacturer} {d.product} | {d.speed_mbps} Mbps | {d.max_power}")
-        elif sub == "4":
-            self.write(read_recent_kernel_usb_logs())
-        elif sub == "5":
-            data = read_power_and_thermals()
-            for k, vals in data.items():
-                self.write(f"[{k}]")
-                for v in vals:
-                    self.write(f"  • {v}")
-        elif sub == "6":
-            for c in run_system_self_test():
-                hint = f" -> {c.fix_hint}" if c.fix_hint else ""
-                self.write(f"  [{c.status:<16}] {c.name:<22} {c.detail}{hint}")
-        elif sub == "7":
-            for idx, p in enumerate(SCRIPT_PRESETS, start=1):
-                self.write(f"  [{idx}] {p.title}")
-            pick = self.ask("Preset number (or 'c' for custom bash)", default="1")
-            if pick.isdigit() and 1 <= int(pick) <= len(SCRIPT_PRESETS):
-                code_txt = SCRIPT_PRESETS[int(pick) - 1].code
+                self.write(f"• {d.sys_name} [{d.vid_pid}] {d.manufacturer} {d.product} | USB {d.usb_version} {d.speed_mbps}Mbps | {d.max_power} | drv={d.driver} | ser={d.serial}")
+            self.write("\n" + build_usb_tree())
+        elif sub == "2":
+            self.write("\n".join(read_recent_kernel_usb_logs(limit=40)))
+            for dev in self._safe_usb_list():
+                st = read_io_errors_and_stats(dev.name)
+                if st.get("available"):
+                    self.write(f"  {dev.path}: reads={st.get('reads', 0)} writes={st.get('writes', 0)} io_errors={st.get('io_errors', 0)}")
+        elif sub == "3":
+            mode = self.ask("e) Cifrar exclusivo (.avlt)   d) Descifrar (.avlt)", "e").lower()
+            if mode == "e":
+                src = self.ask("Archivo o carpeta origen")
+                dst = self.ask("Salida .avlt", src + ".avlt" if src else "")
+                pwd = self.ask("Contraseña maestra")
+                if src and dst and pwd:
+                    self.write(str(encrypt_to_vault(src, dst, pwd)))
             else:
-                code_txt = self.ask("Bash command")
-            rc, out = run_script(code_txt)
-            self.write(out + f"\n(exit {rc})")
+                avlt = self.ask("Archivo .avlt")
+                out = self.ask("Carpeta destino", "/tmp/vault_restored")
+                pwd = self.ask("Contraseña maestra")
+                if avlt and pwd:
+                    self.write(str(decrypt_from_vault(avlt, out, pwd)))
+        elif sub == "4":
+            act = self.ask("a) luksFormat   b) luksOpen   c) luksClose", "a").lower()
+            if act == "c":
+                self._run_helper(["luks-close", "--mapper", self.ask("Mapper", "androfus_luks")])
+                return
+            dev, dry = self._pick_target_usb()
+            if not dev:
+                return
+            num = self.ask("Nº partición", "1")
+            pwd = self.ask("Contraseña LUKS2")
+            extra = ["--dry-run"] if dry else []
+            if act == "a":
+                self._run_helper(["luks-format", "--device", dev, "--number", num, "--fs", self.ask("FS (ext4/exfat/fat32)", "ext4"), "--passphrase", pwd, *extra])
+            else:
+                self._run_helper(["luks-open", "--device", dev, "--number", num, "--mapper", self.ask("Mapper", "androfus_luks"), "--passphrase", pwd, *extra])
+        elif sub == "5":
+            self.write("  a) Evaluar USBs  b) Autorizar VID:PID  c) Bloquear VID:PID  d) USBGuard  e) ClamAV  f) GPG")
+            op = self.ask("Acción", "a").lower()
+            if op == "a":
+                for p in evaluate_connected_usb_policy():
+                    self.write(f"  [{p['status']}] {p['vid_pid']} {p['product']}")
+            elif op == "b":
+                self.write(str(authorize_vid_pid(self.ask("VID:PID"))))
+            elif op == "c":
+                self.write(str(block_vid_pid(self.ask("VID:PID"))))
+            elif op == "d":
+                self.write(list_usbguard_devices()[1])
+            elif op == "e":
+                self.write(scan_with_clamav(self.ask("Carpeta a escanear"))[1])
+            elif op == "f":
+                self.write(verify_image_gpg_signature(self.ask("Imagen"), self.ask("Firma .sig/.asc"))[1])
+        elif sub == "6":
+            self.write("  a) HID BadUSB  b) Vacuna/Malware USB  c) Montar Solo Lectura  d) Servidor Wi-Fi")
+            op = self.ask("Acción", "a").lower()
+            if op == "a":
+                for h in list_usb_hid_devices():
+                    self.write(f"• {h.sys_name} [{h.vid_pid}] {h.manufacturer} {h.product} — {h.interface_info}")
+            elif op == "b":
+                mp = self.ask("Carpeta USB")
+                if mp:
+                    self.write(f"Vacuna: {check_autorun_vaccine(mp)}")
+                    if self.ask_yes_no("¿Aplicar vacuna autorun.inf/?", default=True):
+                        self.write(str(apply_autorun_vaccine(mp)))
+                    findings = scan_usb_malware(mp)
+                    for f in findings:
+                        self.write(f"  [{f.severity}] {f.reason}: {f.path}")
+                    if findings and self.ask_yes_no("¿Mover a cuarentena?", default=False):
+                        self.write(str(quarantine_files(mp, [f.path for f in findings])))
+            elif op == "c":
+                src = self.ask("Imagen o /dev/sdX1")
+                mp = self.ask("Punto montaje RO", "/mnt/androfus_ro")
+                if src:
+                    self._run_helper(["mount-ro", "--source", src, "--mountpoint", mp, *(["--loop"] if os.path.isfile(src) else [])])
+                for m in list_active_mounts():
+                    self.write(f"  {m.source} -> {m.target}")
+            elif op == "d":
+                folder = self.ask("Carpeta a compartir")
+                if folder:
+                    srv = WifiUsbServer(folder, port=int(self.ask("Puerto", "8080")), pin=self.ask("PIN opcional", ""))
+                    srv.start()
+                    self.write(f"Sirviendo en {srv.url}")
+                    self.ask("Pulsa Enter para detener")
+                    srv.stop()
 
-    # ---- Category 6: NFC Lab ----
-    def _menu_nfc(self) -> None:
+    # ---- 5. Herramientas Avanzadas de Almacenamiento ----
+    def _menu_storage(self) -> None:
         self._print_box(
-            "6. LINUX NFC LAB",
+            "5. ALMACENAMIENTO AVANZADO Y LIMPIEZA",
             [
-                ("1", "Detect USB NFC Readers & Scan Tag"),
-                ("2", "Encode NDEF URI or Text to HEX"),
-                ("3", "Decode NDEF HEX Payload"),
-                ("0", "Back to main menu"),
+                ("1", "Visor Hexadecimal LBA y Comparador Binario de Imágenes"),
+                ("2", "Generador / Verificador de Hashes (MD5 / SHA-256 / SHA-512)"),
+                ("3", "Compresor / Recortador de Imágenes (.zst / .xz / .gz / trim)"),
+                ("4", "Analizador de Espacio y Buscador de Duplicados SHA-256"),
+                ("5", "Limpiador de Basura USB y Renombrador Seguro por Lotes"),
+                ("0", "Volver"),
             ],
         )
-        sub = self.ask("NFC option", default="0")
-        self._dispatch_nfc(sub)
+        sub = self.ask("Select tool")
+        if sub != "0" and sub:
+            self._dispatch_storage(sub)
 
-    def _dispatch_nfc(self, sub: str) -> None:
+    def _dispatch_storage(self, sub: str) -> None:
         if sub == "1":
-            env = detect_nfc_environment()
-            self.write(f"Readers: {env['readers'] or 'None'} | pcsc_scan={env['pcsc_scan']} | nfc-list={env['nfc_list']}")
-            _ok, msg = scan_nfc_tag()
-            self.write(msg)
+            if self.ask_yes_no("¿Comparar dos archivos byte a byte?", default=False):
+                a, b = self.ask("Archivo A"), self.ask("Archivo B")
+                if a and b:
+                    self.write(str(compare_binary_images(a, b)))
+            else:
+                src = self.ask("Ruta archivo/disco")
+                if src:
+                    res = read_file_or_device_sectors(src, lba=int(self.ask("LBA", "0")), count=int(self.ask("Sectores", "1")))
+                    self.write(f"Firmas: {res.signatures}\n{res.hex_dump}")
         elif sub == "2":
-            kind = self.ask("uri or text", default="uri").lower()
-            val = self.ask("Content")
-            raw = encode_ndef_text(val) if kind == "text" else encode_ndef_uri(val)
-            self.write(f"NDEF HEX ({len(raw)} bytes): {raw.hex().upper()}")
+            p = self.ask("Ruta archivo")
+            if p:
+                for alg in ("md5", "sha256", "sha512"):
+                    self.write(f"  {alg.upper():<7}: {compute_checksum(p, alg)}")
         elif sub == "3":
-            raw_hex = self.ask("NDEF HEX string").replace(" ", "")
-            for rec in decode_ndef_message(bytes.fromhex(raw_hex)):
-                self.write(f"  [{rec.record_type}] {rec.payload_text}")
+            src = self.ask("Imagen origen")
+            if src:
+                m = self.ask("Método (zstd/xz/gzip/trim)", "zstd")
+                dst = self.ask("Destino", f"{src}.{m}")
+                self.write(str(shrink_and_compress_image(src, dst, method=m)))
+        elif sub == "4":
+            folder = self.ask("Carpeta o USB montado")
+            if folder:
+                rep = analyze_storage(folder)
+                self.write(f"Total: {format_bytes(rep.total_bytes)} | Archivos: {rep.file_count}")
+                groups, reclaim = find_duplicates(folder)
+                self.write(f"Grupos duplicados: {len(groups)} | Recuperable: {format_bytes(reclaim)}")
+        elif sub == "5":
+            folder = self.ask("Carpeta o USB montado")
+            if not folder:
+                return
+            if self.ask_yes_no("¿Buscar basura (.DS_Store/Thumbs.db)?", default=True):
+                junk = scan_usb_junk(folder)
+                self.write(f"Basura detectada: {len(junk)}")
+                if junk and self.ask_yes_no("¿Eliminar?", default=False):
+                    self.write(str(clean_usb_junk([p for p, _ in junk])))
+            if self.ask_yes_no("¿Renombrar archivos por lotes?", default=False):
+                plan = preview_batch_rename(folder, prefix=self.ask("Prefijo", ""), suffix=self.ask("Sufijo", ""), number_seq=True)
+                self.write(f"Propuestos: {len(plan)}")
+                if plan and self.ask_yes_no("¿Aplicar?", default=False):
+                    self.write(str(apply_batch_rename(plan)))
+
+    # ---- 6. Serie UART, DevTools, Informes & Branding ----
+    def _menu_devmgmt(self) -> None:
+        self._print_box(
+            "6. SERIE UART, DEVTOOLS, INFORMES Y GESTIÓN",
+            [
+                ("1", "Detectar Puertos Serie UART (CH340 / CP210x / FTDI / PL2303)"),
+                ("2", "Dispositivos ADB/Fastboot, Extractor APK, MTP y Reglas udev"),
+                ("3", "Exportar Informe Completo (PDF / JSON / CSV / TXT)"),
+                ("4", "System Self-Test USB y Auditoría de Dependencias"),
+                ("5", "Ejecutor de Scripts Bash Seguros"),
+                ("6", "Cambiar Nombre de la Aplicación (Branding)"),
+                ("0", "Volver"),
+            ],
+        )
+        sub = self.ask("Select tool")
+        if sub != "0" and sub:
+            self._dispatch_devmgmt(sub)
+
+    def _dispatch_devmgmt(self, sub: str) -> None:
+        if sub == "1":
+            ports = list_serial_ports()
+            if not ports:
+                self.write("Sin puertos UART USB detectados (/dev/ttyUSB*, /dev/ttyACM*).")
+            for p in ports:
+                self.write(f"• {p.display_name}")
+        elif sub == "2":
+            devs, _ = list_android_devices()
+            for d in devs:
+                self.write(f"• {d.display_name}")
+            for m in list_mtp_mounts():
+                self.write(f"• MTP: {m['name']} -> {m['uri']}")
+            ud = inspect_udev_rules_and_groups()
+            self.write(f"Usuario: {ud['user']} | Grupos: {ud['groups']}")
+            if self.ask_yes_no("¿Ejecutar comando ADB / Fastboot / APK / Regla udev?", default=False):
+                op = self.ask("a) ADB  b) Fastboot  c) Pull APK  d) Regla udev", "a").lower()
+                if op == "a":
+                    self.write(run_adb_command(None, self.ask("Args ADB", "shell getprop ro.product.model").split())[1])
+                elif op == "b":
+                    self.write(run_fastboot_command(None, self.ask("Args Fastboot", "getvar product").split())[1])
+                elif op == "c":
+                    pkgs, _ = list_installed_packages(None)
+                    self.write("\n".join(pkgs[:20]))
+                    pkg = self.ask("Paquete")
+                    if pkg:
+                        self.write(extract_apk(None, pkg, self.ask("Destino", "."))[1])
+                else:
+                    self.write(generate_udev_rule(self.ask("VID (ej 18d1)"), self.ask("PID (ej 4ee7)")))
+        elif sub == "3":
+            out = self.ask("Ruta salida (.pdf/.json/.csv/.txt)", "/tmp/androfus_report.pdf")
+            rep = collect_full_system_report()
+            self.write(_c(GREEN, f"[OK] Informe guardado en {export_report(rep, out)}", self._color))
+        elif sub == "4":
+            for c in run_system_self_test():
+                self.write(f"  [{c.status:<4}] {c.category:<12} {c.name:<18} {c.detail}")
+        elif sub == "5":
+            for i, p in enumerate(SCRIPT_PRESETS, start=1):
+                self.write(f"  {i}. {p.title}")
+            pick = self.ask("Preset # o 'c' para bash propio", "1")
+            code = SCRIPT_PRESETS[int(pick) - 1].code if pick.isdigit() and 1 <= int(pick) <= len(SCRIPT_PRESETS) else self.ask("Comando bash")
+            if code:
+                rc, _ = run_script(code, on_line=lambda ln: self.write(f"  {ln}"))
+                self.write(f"[exit={rc}]")
+        elif sub == "6":
+            cur = get_app_name()
+            new_name = self.ask(f"Nuevo nombre de la aplicación (actual: {cur})", cur)
+            saved = set_app_name(new_name)
+            self.write(_c(GREEN, f"[OK] Suite renombrada a: {saved}", self._color))
 
     def run(self) -> int:
         while True:
             self._print_header_and_menu()
             try:
-                choice = self.ask("Select category", default="0").lower()
-            except (EOFError, KeyboardInterrupt):
-                self.write("")
-                self.write(_c(GREEN, "Goodbye from Androfus!", self._color))
+                choice = self.ask("Select category [1-6, g, h, 0]").lower()
+            except (KeyboardInterrupt, EOFError):
+                self.write("\nBye!")
                 return 0
 
             if choice in {"0", "q", "quit", "exit"}:
-                self.write(_c(GREEN, "Goodbye from Androfus!", self._color))
+                self.write(_c(MINT, "Goodbye from Androfus!", self._color))
                 return 0
-            if choice == "1":
-                self._menu_boot_studio()
-            elif choice == "2":
-                self._menu_disks_forensics()
-            elif choice == "3":
-                self._menu_storage()
-            elif choice == "4":
-                self._menu_security_net()
-            elif choice == "5":
-                self._menu_hardware_kernel()
-            elif choice == "6":
-                self._menu_nfc()
-            elif choice in {"g", "gui"}:
+            if choice == "h":
+                self.write(render_full_help(color=self._color))
+            elif choice == "g":
                 from androfus.ui.window import run_gui
 
                 return run_gui(["androfus"])
-            elif choice in {"h", "help", "?"}:
-                self.write(render_full_help(color=self._color))
+            elif choice == "1":
+                self._menu_boot()
+            elif choice == "2":
+                self._menu_disks()
+            elif choice == "3":
+                self._menu_diag()
+            elif choice == "4":
+                self._menu_security()
+            elif choice == "5":
+                self._menu_storage()
+            elif choice == "6":
+                self._menu_devmgmt()
             else:
-                self.write(_c(AMBER, f"Unknown option: {choice!r}. Enter 0-6, g, or h.", self._color))
+                self.write(_c(AMBER, f"Unknown option: {choice}. Try 1-6, g, h or 0.", self._color))
 
 
 def run_interactive_menu(
     input_fn: Callable[[str], str] = input,
-    output_stream: TextIO | None = None,
+    output: TextIO = sys.stdout,
 ) -> int:
-    """Start the categorized interactive Androfus terminal menu."""
-    session = _TerminalMenu(input_fn=input_fn, output=output_stream or sys.stdout)
-    return session.run()
+    """Launch the line-based interactive terminal menu (fallback for dumb terminals / tests)."""
+    menu = _TerminalMenu(input_fn=input_fn, output=output)
+    return menu.run()

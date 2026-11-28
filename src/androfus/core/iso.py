@@ -1,4 +1,4 @@
-"""ISO / IMG inspection and streaming cryptographic checksum utilities."""
+"""ISO / IMG / Compressed image inspection and streaming cryptographic checksum utilities."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import threading
+import zipfile
 from dataclasses import dataclass
 from typing import Callable
 
@@ -26,6 +27,49 @@ class IsoInfo:
     wim_size_bytes: int
     recommended_mode: str  # "dd" or "windows"
     summary: str
+    secure_boot_capable: bool = False
+    compression: str = "none"  # "none", "gzip", "xz", "zstd", "zip"
+    os_family: str = "Generic"
+
+
+def detect_compression(path: str) -> str:
+    low = os.path.basename(path).lower()
+    if low.endswith((".gz", ".gzip")):
+        return "gzip"
+    if low.endswith(".xz"):
+        return "xz"
+    if low.endswith((".zst", ".zstd")):
+        return "zstd"
+    if low.endswith(".zip"):
+        return "zip"
+    return "none"
+
+
+def _detect_os_family(filename: str, lower_map: dict[str, tuple[str, int]]) -> str:
+    low = filename.lower()
+    if "windows" in low or "win11" in low or "win10" in low or "sources/install." in "\n".join(lower_map):
+        return "Windows 10/11"
+    if "ubuntu" in low:
+        return "Ubuntu"
+    if "mint" in low:
+        return "Linux Mint"
+    if "debian" in low:
+        return "Debian"
+    if "kali" in low:
+        return "Kali Linux"
+    if "tails" in low:
+        return "Tails OS"
+    if "fedora" in low:
+        return "Fedora"
+    if "arch" in low or "manjaro" in low or "endeavour" in low:
+        return "Arch Linux"
+    if "clonezilla" in low:
+        return "Clonezilla"
+    if "systemrescue" in low or "sysresccd" in low:
+        return "SystemRescue"
+    if "gparted" in low:
+        return "GParted Live"
+    return "Linux / RAW"
 
 
 def _parse_7z_slt(output: str) -> list[tuple[str, int]]:
@@ -54,8 +98,18 @@ def classify_iso_entries(
     entries: list[tuple[str, int]],
 ) -> IsoInfo:
     filename = os.path.basename(path)
-    lower_ext = os.path.splitext(filename)[1].lower()
-    if lower_ext in {".img", ".raw", ".bin"}:
+    compression = detect_compression(path)
+    stripped_name = filename[:-len(os.path.splitext(filename)[1])] if compression != "none" else filename
+    lower_ext = os.path.splitext(stripped_name)[1].lower()
+    lower_map = {entry_path.lower(): (entry_path, entry_size) for entry_path, entry_size in entries}
+    os_family = _detect_os_family(filename, lower_map)
+    secure_boot = any(
+        ep in lower_map
+        for ep in ("efi/boot/bootx64.efi", "efi/boot/grubx64.efi", "efi/boot/mmx64.efi")
+    )
+
+    if lower_ext in {".img", ".raw", ".bin"} or compression in {"xz", "zstd", "gzip"} and lower_ext != ".iso":
+        comp_note = f" (comprimida {compression.upper()}: descompresión automática)" if compression != "none" else ""
         return IsoInfo(
             path=path,
             filename=filename,
@@ -65,10 +119,12 @@ def classify_iso_entries(
             wim_path=None,
             wim_size_bytes=0,
             recommended_mode="dd",
-            summary="Imagen de disco RAW (.img) — Recomendado: Modo DD directo",
+            summary=f"Imagen de disco RAW{comp_note} — Recomendado: Modo DD directo",
+            secure_boot_capable=secure_boot,
+            compression=compression,
+            os_family=os_family,
         )
 
-    lower_map = {entry_path.lower(): (entry_path, entry_size) for entry_path, entry_size in entries}
     wim_entry = lower_map.get("sources/install.wim") or lower_map.get("sources/install.esd")
     has_boot_wim = "sources/boot.wim" in lower_map
     has_setup_exe = "setup.exe" in lower_map
@@ -88,6 +144,9 @@ def classify_iso_entries(
             wim_size_bytes=wim_size,
             recommended_mode="windows",
             summary=f"ISO de Windows detectada{extra}",
+            secure_boot_capable=True if ("efi/boot/bootx64.efi" in lower_map or secure_boot) else False,
+            compression=compression,
+            os_family="Windows 10/11",
         )
 
     rescue_markers = ("clonezilla", "systemrescue", "sysresccd", "gparted", "hiren", "tails")
@@ -107,9 +166,13 @@ def classify_iso_entries(
             wim_size_bytes=0,
             recommended_mode="dd",
             summary="Disco de rescate / utilidades — Recomendado: Modo DD o MultiBoot",
+            secure_boot_capable=secure_boot,
+            compression=compression,
+            os_family=os_family,
         )
 
     if has_linux:
+        sb_txt = " • Secure Boot compatible" if secure_boot else ""
         return IsoInfo(
             path=path,
             filename=filename,
@@ -119,7 +182,10 @@ def classify_iso_entries(
             wim_path=None,
             wim_size_bytes=0,
             recommended_mode="dd",
-            summary="ISO híbrida Linux detectada — Recomendado: Modo DD o MultiBoot",
+            summary=f"ISO híbrida Linux ({os_family}){sb_txt}",
+            secure_boot_capable=secure_boot,
+            compression=compression,
+            os_family=os_family,
         )
 
     return IsoInfo(
@@ -131,12 +197,15 @@ def classify_iso_entries(
         wim_path=None,
         wim_size_bytes=0,
         recommended_mode="dd",
-        summary="Imagen ISO estándar — Recomendado: Modo DD",
+        summary=f"Imagen ISO estándar ({os_family}) — Recomendado: Modo DD",
+        secure_boot_capable=secure_boot,
+        compression=compression,
+        os_family=os_family,
     )
 
 
 def inspect_image(path: str) -> IsoInfo:
-    """Inspect an ISO or IMG file to detect OS type and Windows WIM size."""
+    """Inspect an ISO, IMG, or compressed image file."""
     if not os.path.isfile(path):
         raise FileNotFoundError(f"No se encuentra el archivo de imagen: {path}")
     size_bytes = os.path.getsize(path)
@@ -152,6 +221,9 @@ def inspect_image(path: str) -> IsoInfo:
         )
         if proc.returncode == 0:
             entries = _parse_7z_slt(proc.stdout)
+    elif path.lower().endswith(".zip") and zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path, "r") as zf:
+            entries = [(zi.filename, zi.file_size) for zi in zf.infolist()]
     return classify_iso_entries(path, size_bytes, entries)
 
 

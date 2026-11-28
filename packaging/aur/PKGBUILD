@@ -2,7 +2,7 @@
 pkgname=androfus
 pkgver=1.0.0
 pkgrel=1
-pkgdesc="Open-source bootable USB creator, Windows/Linux MultiBoot studio, disk lab & UART/ADB toolkit for Linux"
+pkgdesc="15-module Linux USB Engineering Suite: Multi-USB Flash, MultiBoot, GParted, SMART, Vault Ultra & UART"
 arch=('any')
 url="https://github.com/eloygumo/Androfus"
 license=('GPL-3.0-or-later')
@@ -22,14 +22,23 @@ depends=(
 )
 optdepends=(
   'wimlib: Split Windows 11 install.wim files larger than 4 GiB for FAT32'
-  'grub: Install UEFI and Legacy BIOS GRUB2 for Androy MultiBoot USB drives'
-  'python-cryptography: AES-256-GCM encryption for AndroVault'
-  'python-pyserial: Enhanced Serial UART console support'
-  'qemu-system-x86: Boot ISOs and USB drives inside AndroBox VM'
-  'edk2-ovmf: UEFI firmware support for AndroBox VM'
+  'grub: Install UEFI and Legacy BIOS GRUB2 for MultiBoot USB drives'
+  'python-cryptography: Exclusive AndroVault Ultra ChaCha20+AES-GCM cascade encryption'
+  'python-pyserial: Enhanced Serial UART console support (CH340/CP210x/FTDI/PL2303)'
+  'smartmontools: SMART health and temperature diagnostics'
+  'cryptsetup: Encrypted LUKS2 USB partitions'
+  'rsync: Incremental USB file backups'
+  'gptfdisk: GPT backup table repair (sgdisk)'
+  'btrfs-progs: Btrfs formatting'
+  'xfsprogs: XFS formatting'
+  'f2fs-tools: F2FS flash-friendly formatting'
+  'udftools: UDF optical/USB formatting'
+  'clamav: Antivirus USB scanning'
+  'usbguard: Hardware USB allow/block authorization rules'
+  'ddrescue: Fault-tolerant resumable USB cloning with mapfiles'
+  'testdisk: Lost partition scanning and recovery'
   'android-tools: ADB, Fastboot, and APK Extractor panel'
-  'libnfc: Linux USB NFC reader support (ACR122U / PN532)'
-  'zstd: Fast disk image compression for Image Shrinker'
+  'zstd: Fast disk image compression and decompression'
 )
 makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")

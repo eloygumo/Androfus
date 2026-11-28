@@ -1,59 +1,43 @@
 # Androfus for Linux
 
-**Open-source bootable USB creator, Windows/Linux MultiBoot studio, disk lab & UART/ADB toolkit for Linux.**
+**15-Module Open-source Bootable USB Creator, Windows/Linux MultiBoot Studio, GParted-style Partitioner, Storage Diagnostics & Hardware USB Suite for Linux.**
 
-Construido en **Python 3 + GTK4 + Libadwaita** con estética oscura *Obsidian Emerald*, arquitectura segura con **Polkit (`pkexec`)** para nunca ejecutar la interfaz gráfica como `root`, y empaquetado nativo para **Debian / Ubuntu (`apt`)** y **Arch Linux (AUR)**.
+Construido en **Python 3 + GTK4 + Libadwaita** con una estética de estación de trabajo sobria (*Graphite & Emerald*), arquitectura segura con **Polkit (`pkexec`)** para no ejecutar jamás la interfaz gráfica como `root`, personalización del nombre de la aplicación, y empaquetado nativo para **Debian / Ubuntu (`apt`)** y **Arch Linux (AUR)**.
 
 ---
 
-## Suite completa de herramientas (23 módulos nativos en Linux)
+## Suite completa de 15 módulos dedicados al ecosistema USB
 
-Organizada en una barra lateral con buscador (`Adw.NavigationSplitView`) y accesible también al 100% desde la terminal con `androfus --menu`:
+Accesible al 100% desde la interfaz gráfica **GTK4/Libadwaita**, mediante la **TUI a pantalla completa estilo `cfdisk`** (`androfus --menu`) o vía automatización **CLI**:
 
-### 1. Arranque e Imágenes
-- **Grabador ISO a USB:** Modo RAW (`DD`) con verificación SHA-256 opcional + Modo Windows 10/11 (`GPT`/`MBR`, split automático de `install.wim` > 4 GiB y bypass `autounattend.xml` de TPM 2.0 / RAM / Secure Boot / NRO).
-- **Androy MultiBoot Studio:** `GPT` + BIOS Boot + EFI GRUB2 (`x86_64-efi` + `i386-pc`) + menú dinámico `/isos/*.iso` y gestor gráfico de ISOs.
-- **Descargador oficial de ISOs:** Catálogo directo HTTPS (Debian, Ubuntu, Mint, Fedora, Arch, Kali, Tails, Clonezilla, SystemRescue, GParted).
-- **AndroBox VM (`QEMU/KVM`):** Arranca cualquier ISO o pendrive USB dentro de una máquina virtual antes de reiniciar el PC.
-- **Ghost Mounter & Image Shrinker:** Montaje forense `loop,ro` y compresión/recorte de imágenes (`zstd`, `xz`, `gzip`, `trim`).
+1. **Grabador USB & Descargador Oficial de Distros:** ISO, IMG, RAW y descompresión automática (`.gz`, `.xz`, `.zst`, `.zip`); instaladores Windows 10/11 (`install.wim` Split + bypass Win11) y Linux; detección automática de SO, UEFI, Legacy BIOS y Secure Boot; persistencia Linux Live (`casper-rw`); verificación SHA-256 posterior; grabación simultánea en varios USB y cálculo de ETA; catálogo de ISOs oficiales.
+2. **MultiBoot Studio (GRUB2 & Ventoy):** Creación e inicialización GRUB2 (`UEFI` + `Legacy BIOS`) o integración Ventoy; importación/eliminación individual por categorías; actualización del gestor y menú personalizable; persistencia independiente `.dat` por distro; validación de compatibilidad ISO.
+3. **Gestor de Particiones Integrado (estilo GParted):** Mapa visual interactivo Cairo; crear, eliminar, redimensionar, copiar particiones; cambiar etiquetas y UUID; tablas GPT/MBR y conversión segura; gestión de flags, alineación, espacio sin asignar y montaje/desmontaje.
+4. **Formateador Avanzado (12 Sistemas de Archivos):** `FAT16`, `FAT32`, `exFAT`, `NTFS`, `EXT2`, `EXT3`, `EXT4`, `Btrfs`, `XFS`, `F2FS`, `UDF` y `Linux Swap`; formateo rápido o sobrescritura completa; tamaño de clúster configurable y borrado seguro (`Zero`, `CSPRNG`, `DoD-3`, `TRIM`).
+5. **Diagnóstico de Almacenamiento:** Bloques defectuosos, detección de USB con capacidad falsificada, integridad y comprobación FS, SMART y temperatura, errores de E/S del kernel, análisis de estabilidad/desconexiones y autodiagnóstico.
+6. **Benchmarks (estilo CrystalDiskMark / KDiskMark):** Lectura/escritura secuencial y aleatoria 4K, IOPS, latencia, curva sostenida en gráfico en tiempo real, historial persistente y comparación entre dispositivos.
+7. **Clonado y Copias de Seguridad:** USB a USB, clonado de particiones, imágenes 1:1 y comprimidas, copias incrementales (`rsync`), rescate tolerante a errores con `.map` reanudable, verificación y backup/restauración de tablas (`sfdisk`).
+8. **Recuperación y Reparación:** Carving por firmas (`PNG/JPG/PDF/ZIP/ELF/SQLite`) con previsualización, búsqueda de particiones perdidas, reparación de sistemas de archivos, tablas GPT/MBR y sectores de arranque, con informes de rescate.
+9. **Inspector USB:** VID, PID, fabricante, número de serie, versión USB, velocidad negociada, consumo energético (`bMaxPower`), descriptores, interfaces, endpoints, driver del kernel y árbol de hubs USB.
+10. **Monitorización USB:** Registro de conexiones/desconexiones, eventos del kernel (`dmesg`), visualización del tráfico R/W en vivo, alertas de errores, historial e exportación de registros.
+11. **Seguridad USB & AndroVault Ultra:**
+    - **AndroVault Ultra (`.avlt v2`):** Cifrado exclusivo de Androfus en cascada (**ChaCha20-Poly1305 + AES-256-GCM**) con doble KDF (**Scrypt + PBKDF2-HMAC-SHA512**); ningún visor externo de Windows o Android puede abrirlo sin Androfus y la contraseña maestra.
+    - **Volúmenes LUKS2** (`cryptsetup`), listas Autorizados/Bloqueados y dispositivos desconocidos, integración **USBGuard**, montaje forense Solo Lectura, antivirus **ClamAV**, verificación de firmas **GPG**, **Vacuna Autorun.inf**, triaje de malware y guardia **BadUSB HID**.
+    - **Servidor Wi-Fi USB (HTTP LAN)** con PIN opcional.
+12. **Herramientas Avanzadas de Almacenamiento y Limpieza:** Visor hexadecimal de discos e inspector de sectores LBA/tablas/metadatos, comparador binario byte a byte, hashes `MD5 / SHA-256 / SHA-512`, compresor/recortador de imágenes, analizador de espacio, buscador de duplicados SHA-256, limpiador de basura USB y renombrador por lotes.
+13. **Comunicación Serie USB (UART):** Detección automática de chipsets (`CH340`, `CP210x`, `FTDI`, `PL2303`), configuración de baudios, bits de datos, paridad y bits de parada, consola y exportación del registro de sesión.
+14. **Herramientas para Desarrolladores:** Gestor ADB autorizados, extractor APK, Fastboot, transferencia MTP (`gio`), inspector HID e inspector/generador de reglas y permisos `udev`.
+15. **Gestión, Informes y Personalización:** Informes completos en un clic (**PDF, JSON, CSV y TXT**), gestor de tareas simultáneas con cola, scripts seguros, System Self-Test y personalización persistente del nombre de la aplicación.
 
-### 2. Discos y Forense
-- **Formateador USB:** `exFAT`, `FAT32`, `NTFS` y `ext4` (GPT o MBR, rápido o limpieza profunda).
-- **Particionador de Discos:** Inspector `lsblk`/`blkid`, creación de tablas GPT/MBR y añadir/eliminar particiones.
-- **Visor Hex de Sectores:** Lectura LBA hexadecimal con decodificador de firmas (`MBR 0x55AA`, `GPT EFI PART`, `FAT32`, `NTFS`, `exFAT`, `ext4`, `ISO9660`).
-- **Benchmark Pro & Detector de USB Falso:** Velocidad secuencial real `MiB/s` y verificación criptográfica anti-falsificación de capacidad.
-- **Escáner Bad-Sectors, Clonador 1:1 a `.img` y Verificador SHA-256 / SHA-512 / MD5 / SHA-1.**
-- **Borrado Seguro (Data Wiper):** Ceros, aleatorio CSPRNG, DoD 3-pasadas y sobrescritura de espacio libre.
+---
 
-### 3. Utilidades de Almacenamiento
-- **Analizador de almacenamiento:** Desglose por categorías, carpetas y archivos más pesados.
-- **Buscador de duplicados:** Agrupación por tamaño + SHA-256 y borrado selectivo.
-- **Limpiador de basura USB:** Elimina `.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`, `.Trashes`, `$RECYCLE.BIN`.
-- **Renombrado por lotes:** Prefijos, sufijos, buscar/reemplazar, mayúsculas y numeración con vista previa.
-
-### 4. Seguridad y Red
-- **AndroVault AES-256:** Cifrado/descifrado **AES-256-GCM** (`.avlt` con PBKDF2-SHA256 600k iteraciones, archivos o carpetas enteras).
-- **Vacuna Autorun & Malware Triage:** Inmunizador `autorun.inf/`, escáner de dobles extensiones/scripts y cuarentena `0400`.
-- **BadUSB Guard:** Inspector de dispositivos USB HID (Clase `03`) + monitor `udev` en tiempo real.
-- **Servidor Wi-Fi USB (HTTP):** Comparte tu USB o carpeta en la red local con PIN opcional.
-
-### 5. Hardware, Kernel y NFC
-- **Consola Serial UART**, **Panel ADB/Fastboot + Extractor de APKs**.
-- **Inspector USB (`sysfs` VID:PID / bMaxPower), Historial USB y Kernel Monitor (`dmesg` + `udevadm`).**
-- **Energía/Térmica (`thermal_zone` / `power_supply`) & System Self-Test (Auto-Triage).**
-- **Script Runner** (presets de diagnóstico y Bash local).
-- **Suite NFC Linux:** Detección de lectores USB (`ACR122U`, `PN532`, `PC/SC`, `libnfc`) + codificador/decodificador **NDEF URI/Texto**.
-
-### Bienvenida, TUI a pantalla completa y protección Polkit
-- **Mensaje de bienvenida en verde al instalar con `apt` (`debian/postinst`):** incluye el pendrive verde de Androfus y comandos rápidos.
-- **TUI a pantalla completa estilo `cfdisk` (`androfus --menu`):** interfaz `curses` verde esmeralda que ocupa toda la terminal con paneles laterales, salida en vivo y atajos de teclado (`--plain-menu` para modo texto clásico), además de guía completa (`androfus help`).
-- **Protección de discos del sistema:** `/usr/libexec/androfus-helper` (invocado vía `pkexec`) bloquea estrictamente discos que alojen `/`, `/boot`, `/home` o almacenamiento interno.
+## Seguridad y Protección Polkit
+- `/usr/libexec/androfus-helper` (invocado vía `pkexec`) bloquea estrictamente cualquier escritura sobre discos que alojen `/`, `/boot`, `/home` o unidades internas SATA/NVMe.
+- **Sin VM/QEMU ni NFC:** Suite centrada al 100% en ingeniería de almacenamiento, diagnóstico y seguridad USB.
 
 ---
 
 ## Instalación en Debian / Ubuntu / Linux Mint / Pop!_OS (`apt`)
-
-Una vez publicado el primer release en GitHub Pages (`git tag v1.0.0 && git push origin v1.0.0`):
 
 ```bash
 curl -fsSL https://eloygumo.github.io/Androfus/pubkey.gpg | sudo gpg --dearmor -o /usr/share/keyrings/androfus.gpg
@@ -62,7 +46,7 @@ sudo apt update
 sudo apt install androfus
 ```
 
-### Instalar desde un `.deb` descargado de Releases
+### Instalar desde `.deb` local
 
 ```bash
 sudo apt install ./androfus_1.0.0-1_all.deb
@@ -70,7 +54,7 @@ sudo apt install ./androfus_1.0.0-1_all.deb
 
 ---
 
-## Ejecución desde código fuente (desarrollo)
+## Ejecución desde código fuente y CLI
 
 ```bash
 git clone https://github.com/eloygumo/Androfus.git
@@ -78,19 +62,20 @@ cd Androfus
 PYTHONPATH=src python3 -m androfus
 ```
 
-### Comandos CLI rápidos y menú interactivo
-
 ```bash
-androfus --menu                # TUI a pantalla completa estilo cfdisk
-androfus --plain-menu          # Menú interactivo clásico por líneas
-androfus help                  # Ayuda completa con módulos y consejos
-androfus welcome               # Banner de bienvenida en verde
-androfus --list-usb            # Listar unidades USB extraíbles seguras
-androfus --inspect /ruta/a/debian.iso
-androfus --hash /ruta/a/debian.iso
+androfus --menu                        # TUI a pantalla completa estilo cfdisk
+androfus --plain-menu                  # Menú interactivo clásico por líneas
+androfus help                          # Ayuda completa con comandos y módulos
+androfus welcome                       # Banner de bienvenida en verde con pendrive
+androfus --list-usb                    # Listar unidades USB extraíbles seguras
+androfus --inspect /ruta/a/debian.iso  # Detectar SO, UEFI/BIOS, Secure Boot y WIM
+androfus --hash /ruta/a/archivo.iso    # Hashes MD5 / SHA-256 / SHA-512
+androfus --compare a.img b.img         # Comparación binaria byte a byte
+androfus --report informe.pdf          # Exportar informe completo PDF/JSON/CSV/TXT
+androfus --set-name "Mi USB Lab"       # Personalizar el nombre de la aplicación
 ```
 
-### Tests y construcción del `.deb` en local
+### Tests y construcción del `.deb`
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
@@ -99,10 +84,6 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 
 ---
 
-## Empaquetado y publicación en `apt` / PPA / Debian Oficial / AUR
-
-Consulta la guía paso a paso en [PACKAGING.md](PACKAGING.md).
-
 ## Licencia
 
-Distribuido bajo licencia **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. Ver [LICENSE](LICENSE).
+[GNU General Public License v3.0 (GPL-3.0-or-later)](LICENSE) — Copyright © 2026 [eloygumo](https://github.com/eloygumo/Androfus).

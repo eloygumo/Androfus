@@ -84,3 +84,50 @@ def read_file_or_device_sectors(
         hex_dump=format_hex_dump(raw, base_offset=offset),
         signatures=decode_sector_signatures(raw, lba=lba),
     )
+
+
+def compare_binary_images(
+    path_a: str,
+    path_b: str,
+    max_diffs: int = 50,
+    chunk_size: int = 1024 * 1024,
+) -> dict[str, object]:
+    """Byte-by-byte binary comparator for two `.img` / `.iso` files."""
+    if not os.path.isfile(path_a) or not os.path.isfile(path_b):
+        raise FileNotFoundError("Ambos archivos deben existir para comparar.")
+
+    size_a = os.path.getsize(path_a)
+    size_b = os.path.getsize(path_b)
+    common = min(size_a, size_b)
+    diffs: list[tuple[int, int, int]] = []
+    offset = 0
+
+    with open(path_a, "rb") as fa, open(path_b, "rb") as fb:
+        while offset < common:
+            to_read = min(chunk_size, common - offset)
+            ba = fa.read(to_read)
+            bb = fb.read(to_read)
+            if ba != bb:
+                for i in range(len(ba)):
+                    if ba[i] != bb[i]:
+                        diffs.append((offset + i, ba[i], bb[i]))
+                        if len(diffs) >= max_diffs:
+                            return {
+                                "identical": False,
+                                "size_a": size_a,
+                                "size_b": size_b,
+                                "diff_count_shown": len(diffs),
+                                "truncated": True,
+                                "first_diffs": diffs,
+                            }
+            offset += to_read
+
+    identical = (size_a == size_b) and len(diffs) == 0
+    return {
+        "identical": identical,
+        "size_a": size_a,
+        "size_b": size_b,
+        "diff_count_shown": len(diffs),
+        "truncated": False,
+        "first_diffs": diffs,
+    }

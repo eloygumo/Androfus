@@ -1,4 +1,4 @@
-"""Kernel, USB Descriptors, Power/Thermals, History & System Self-Test (Auto-Triage)."""
+"""Deep USB Descriptor Inspector, USB Hub Tree, Kernel Logs & System Self-Test."""
 
 from __future__ import annotations
 
@@ -8,12 +8,22 @@ import os
 import pwd
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from androfus.core.adb_lab import find_tool
+from androfus.core.config import config_dir_path
 from androfus.core.disks import system_env
-from androfus.core.vm_lab import detect_vm_capabilities
+
+
+@dataclass(frozen=True)
+class UsbInterfaceDetail:
+    name: str
+    b_interface_class: str
+    b_interface_subclass: str
+    b_interface_protocol: str
+    driver: str
+    endpoints: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -27,6 +37,8 @@ class UsbDescriptorInfo:
     speed_mbps: str
     max_power: str
     device_class: str
+    driver: str = "-"
+    interfaces: tuple[UsbInterfaceDetail, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)
@@ -46,8 +58,44 @@ def _read_sys(path: str) -> str:
         return ""
 
 
+def _read_driver_name(dev_or_iface_dir: str) -> str:
+    link = os.path.join(dev_or_iface_dir, "driver")
+    if os.path.islink(link):
+        return os.path.basename(os.path.realpath(link))
+    return "-"
+
+
+def inspect_usb_interfaces(dev_dir: str) -> list[UsbInterfaceDetail]:
+    details: list[UsbInterfaceDetail] = []
+    for sub in sorted(os.listdir(dev_dir)):
+        iface_dir = os.path.join(dev_dir, sub)
+        bclass = _read_sys(os.path.join(iface_dir, "bInterfaceClass"))
+        if not bclass:
+            continue
+        eps: list[str] = []
+        for ep_name in sorted(os.listdir(iface_dir)):
+            if ep_name.startswith("ep_"):
+                ep_dir = os.path.join(iface_dir, ep_name)
+                addr = _read_sys(os.path.join(ep_dir, "bEndpointAddress"))
+                direction = _read_sys(os.path.join(ep_dir, "direction"))
+                etype = _read_sys(os.path.join(ep_dir, "type"))
+                maxpkt = _read_sys(os.path.join(ep_dir, "wMaxPacketSize"))
+                eps.append(f"{addr} {direction} {etype} (max={maxpkt})")
+        details.append(
+            UsbInterfaceDetail(
+                name=sub,
+                b_interface_class=bclass,
+                b_interface_subclass=_read_sys(os.path.join(iface_dir, "bInterfaceSubClass")) or "-",
+                b_interface_protocol=_read_sys(os.path.join(iface_dir, "bInterfaceProtocol")) or "-",
+                driver=_read_driver_name(iface_dir),
+                endpoints=tuple(eps),
+            )
+        )
+    return details
+
+
 def list_usb_descriptors(sysfs_root: str = "/sys/bus/usb/devices") -> list[UsbDescriptorInfo]:
-    """Read detailed USB hardware descriptors directly from Linux sysfs."""
+    """Read detailed USB hardware descriptors, interfaces, endpoints & drivers from Linux sysfs."""
     items: list[UsbDescriptorInfo] = []
     if not os.path.isdir(sysfs_root):
         return items
@@ -68,14 +116,29 @@ def list_usb_descriptors(sysfs_root: str = "/sys/bus/usb/devices") -> list[UsbDe
                 speed_mbps=_read_sys(os.path.join(dev_dir, "speed")) or "-",
                 max_power=_read_sys(os.path.join(dev_dir, "bMaxPower")) or "-",
                 device_class=_read_sys(os.path.join(dev_dir, "bDeviceClass")) or "-",
+                driver=_read_driver_name(dev_dir),
+                interfaces=tuple(inspect_usb_interfaces(dev_dir)),
             )
         )
     return items
 
 
+def build_usb_tree() -> str:
+    """Return USB hub/device topology tree via `lsusb -t` or sysfs fallback."""
+    env = system_env()
+    lsusb = shutil.which("lsusb", path=env["PATH"])
+    if lsusb:
+        proc = subprocess.run([lsusb, "-t"], capture_output=True, text=True, env=env, timeout=10)
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.strip()
+    lines = ["Árbol USB (sysfs):"]
+    for d in list_usb_descriptors():
+        lines.append(f"  └─ {d.sys_name} [{d.vid_pid}] {d.manufacturer} {d.product} ({d.speed_mbps} Mbps, driver={d.driver})")
+    return "\n".join(lines)
+
+
 def _usb_history_path() -> str:
-    cfg = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
-    return os.path.join(cfg, "androfus", "usb_history.json")
+    return os.path.join(config_dir_path(), "usb_history.json")
 
 
 def record_usb_history(descriptors: list[UsbDescriptorInfo]) -> list[dict[str, str]]:
@@ -103,9 +166,8 @@ def record_usb_history(descriptors: list[UsbDescriptorInfo]) -> list[dict[str, s
 
 
 def load_usb_history() -> list[dict[str, str]]:
-    path = _usb_history_path()
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(_usb_history_path(), "r", encoding="utf-8") as fh:
             data = json.load(fh)
         return data if isinstance(data, list) else []
     except (OSError, json.JSONDecodeError):
@@ -113,7 +175,6 @@ def load_usb_history() -> list[dict[str, str]]:
 
 
 def read_recent_kernel_usb_logs(lines: int = 80) -> str:
-    """Fetch recent USB/disk kernel log lines using dmesg or journalctl -k."""
     env = system_env()
     for cmd in (["dmesg", "-T"], ["journalctl", "-k", "-n", str(lines), "--no-pager"]):
         if not shutil.which(cmd[0], path=env["PATH"]):
@@ -128,12 +189,11 @@ def read_recent_kernel_usb_logs(lines: int = 80) -> str:
             return "\n".join(tail)
     return (
         "No se pudieron leer logs del kernel sin privilegios (dmesg_restrict activo).\n"
-        "Ejecuta 'sudo dmesg -T | grep -i usb' o 'udevadm monitor' en la pestaña en vivo."
+        "Usa el monitor udev en vivo o ejecuta: sudo dmesg -T | grep -i usb"
     )
 
 
 def read_power_and_thermals() -> dict[str, list[str]]:
-    """Read Linux thermal zones, hwmon temperatures, battery power_supply & USB bMaxPower."""
     thermals: list[str] = []
     tz_root = "/sys/class/thermal"
     if os.path.isdir(tz_root):
@@ -163,17 +223,18 @@ def read_power_and_thermals() -> dict[str, list[str]]:
 
 
 def run_system_self_test() -> list[SelfTestCheck]:
-    """Audit all required and optional Linux dependencies for Androfus."""
+    """Audit all required and optional USB suite dependencies on Linux."""
     env_path = system_env()["PATH"]
     checks: list[SelfTestCheck] = []
 
     req_bins = [
         ("lsblk", "Core", "Listado seguro de discos"),
-        ("parted", "Discos", "Particionado GPT/MBR"),
-        ("mkfs.fat", "Formateo", "Sistema FAT32 (dosfstools)"),
-        ("mkfs.exfat", "Formateo", "Sistema exFAT (exfatprogs)"),
-        ("mkfs.ntfs", "Formateo", "Sistema NTFS (ntfs-3g)"),
-        ("mkfs.ext4", "Formateo", "Sistema ext4 (e2fsprogs)"),
+        ("parted", "Particiones", "Gestor GPT/MBR"),
+        ("sfdisk", "Particiones", "Tablas y backups de particiones"),
+        ("mkfs.fat", "Formateo", "FAT16/FAT32 (dosfstools)"),
+        ("mkfs.exfat", "Formateo", "exFAT (exfatprogs)"),
+        ("mkfs.ntfs", "Formateo", "NTFS (ntfs-3g)"),
+        ("mkfs.ext4", "Formateo", "ext2/ext3/ext4 (e2fsprogs)"),
         ("pkexec", "Seguridad", "Elevación Polkit sin root en GUI"),
         ("7z", "ISOs", "Inspector interno de archivos ISO"),
     ]
@@ -192,10 +253,19 @@ def run_system_self_test() -> list[SelfTestCheck]:
     opt_bins = [
         ("wimlib-imagex", "Windows 11", "Dividir install.wim > 4 GiB", "sudo apt install wimtools"),
         ("grub-install", "MultiBoot", "Instalador GRUB2", "sudo apt install grub2-common"),
+        ("sgdisk", "Particiones", "Conversión GPT<->MBR y reparación GPT", "sudo apt install gdisk"),
+        ("mkfs.btrfs", "Formateo", "Btrfs (btrfs-progs)", "sudo apt install btrfs-progs"),
+        ("mkfs.xfs", "Formateo", "XFS (xfsprogs)", "sudo apt install xfsprogs"),
+        ("mkfs.f2fs", "Formateo", "F2FS flash (f2fs-tools)", "sudo apt install f2fs-tools"),
+        ("mkudffs", "Formateo", "UDF (udftools)", "sudo apt install udftools"),
+        ("smartctl", "Diagnóstico", "Salud SMART y temperatura USB", "sudo apt install smartmontools"),
+        ("cryptsetup", "Seguridad", "Volúmenes cifrados LUKS2", "sudo apt install cryptsetup"),
+        ("usbguard", "Seguridad", "Políticas USBGuard", "sudo apt install usbguard"),
+        ("clamscan", "Seguridad", "Antivirus ClamAV", "sudo apt install clamav"),
+        ("rsync", "Backups", "Copias incrementales rápidas", "sudo apt install rsync"),
         ("zstd", "Imágenes", "Compresión rápida zstd", "sudo apt install zstd"),
-        ("lsusb", "Hardware", "Inspector USB detallado", "sudo apt install usbutils"),
-        ("pcsc_scan", "NFC", "Escáner PC/SC para lectores USB NFC", "sudo apt install pcsc-tools"),
-        ("nfc-list", "NFC", "Herramientas libnfc", "sudo apt install libnfc-bin"),
+        ("lsusb", "Inspector", "Árbol y descriptores USB", "sudo apt install usbutils"),
+        ("gio", "Dev/MTP", "Acceso MTP GIO", "sudo apt install libglib2.0-bin"),
     ]
     for tool, cat, desc, fix in opt_bins:
         found = shutil.which(tool, path=env_path)
@@ -209,24 +279,11 @@ def run_system_self_test() -> list[SelfTestCheck]:
             )
         )
 
-    vm_caps = detect_vm_capabilities()
-    checks.append(
-        SelfTestCheck(
-            name="qemu-system-x86_64",
-            category="AndroBox VM",
-            status="OK" if vm_caps.qemu_path else "MISSING_OPTIONAL",
-            detail=f"{vm_caps.qemu_path} (KVM={'Sí' if vm_caps.kvm_available else 'No'})"
-            if vm_caps.qemu_path
-            else "Emulador QEMU x86_64 no instalado",
-            fix_hint="" if vm_caps.qemu_path else "sudo apt install qemu-system-x86 ovmf",
-        )
-    )
-
     for label, tool in [("adb", find_tool("adb")), ("fastboot", find_tool("fastboot"))]:
         checks.append(
             SelfTestCheck(
                 name=label,
-                category="Android",
+                category="DevTools",
                 status="OK" if tool else "MISSING_OPTIONAL",
                 detail=tool or f"{label} no encontrado",
                 fix_hint="" if tool else f"sudo apt install {label}",
@@ -249,7 +306,6 @@ def run_system_self_test() -> list[SelfTestCheck]:
             )
         )
 
-    # Check dialout group membership
     user = pwd.getpwuid(os.getuid()).pw_name
     try:
         dialout_members = grp.getgrnam("dialout").gr_mem

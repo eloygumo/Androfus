@@ -1,102 +1,103 @@
-/* Androfus — Obsidian Emerald GTK4 / Libadwaita Theme */
+/* Androfus — Refined Graphite & Emerald Workstation Theme */
 
-@define-color accent_bg_color #10b981;
-@define-color accent_fg_color #02140d;
-@define-color accent_color #34d399;
-@define-color window_bg_color #000000;
-@define-color view_bg_color #0a0a0c;
-@define-color headerbar_bg_color #0d0d10;
-@define-color card_bg_color #1c1c1e;
-@define-color popover_bg_color #1c1c1e;
-@define-color dialog_bg_color #1c1c1e;
+@define-color accent_bg_color #1f9d6c;
+@define-color accent_fg_color #ffffff;
+@define-color accent_color #2ea879;
+@define-color window_bg_color #111317;
+@define-color view_bg_color #111317;
+@define-color headerbar_bg_color #15181e;
+@define-color card_bg_color #1a1e26;
+@define-color popover_bg_color #1c2029;
+@define-color dialog_bg_color #1a1e26;
 
 window {
-  background-color: #000000;
+  background-color: #111317;
+  color: #e6edf3;
 }
 
 headerbar {
-  background-color: #0d0d10;
-  border-bottom: 1px solid #2c2c2e;
+  background-color: #15181e;
+  border-bottom: 1px solid #262b35;
 }
 
 .boxed-list {
-  background-color: #1c1c1e;
-  border: 1px solid #2c2c2e;
-  border-radius: 14px;
+  background-color: #1a1e26;
+  border: 1px solid #262b35;
+  border-radius: 10px;
 }
 
 .androfus-card {
-  background-color: #1c1c1e;
-  border: 1px solid #2c2c2e;
-  border-radius: 14px;
+  background-color: #1a1e26;
+  border: 1px solid #262b35;
+  border-radius: 10px;
   padding: 14px;
 }
 
 .androfus-badge {
-  background-color: rgba(16, 185, 129, 0.16);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.35);
-  border-radius: 999px;
+  background-color: rgba(31, 157, 108, 0.14);
+  color: #56c294;
+  border: 1px solid rgba(31, 157, 108, 0.35);
+  border-radius: 6px;
   padding: 3px 10px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .androfus-warn-badge {
-  background-color: rgba(245, 158, 11, 0.16);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  border-radius: 999px;
+  background-color: rgba(217, 119, 6, 0.14);
+  color: #eab308;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  border-radius: 6px;
   padding: 3px 10px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .androfus-console {
-  background-color: #0c0c0e;
-  color: #d1fae5;
+  background-color: #0d1015;
+  color: #d0d7de;
   font-family: monospace;
   font-size: 12px;
-  border: 1px solid #2c2c2e;
-  border-radius: 12px;
+  border: 1px solid #262b35;
+  border-radius: 8px;
   padding: 8px;
 }
 
 .androfus-console text {
-  background-color: #0c0c0e;
-  color: #d1fae5;
+  background-color: #0d1015;
+  color: #d0d7de;
 }
 
 button.suggested-action {
-  background-color: #10b981;
-  color: #03150e;
-  font-weight: 700;
-  border-radius: 10px;
+  background-color: #1f9d6c;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: 8px;
 }
 
 button.suggested-action:hover {
-  background-color: #34d399;
+  background-color: #2ea879;
 }
 
 button.destructive-action {
-  border-radius: 10px;
-  font-weight: 700;
+  border-radius: 8px;
+  font-weight: 600;
 }
 
 .androfus-welcome-title {
-  color: #34d399;
-  font-size: 22px;
-  font-weight: 800;
+  color: #e6edf3;
+  font-size: 20px;
+  font-weight: 700;
 }
 
 .androfus-welcome-subtitle {
-  color: #d1d5db;
+  color: #8b949e;
   font-size: 13px;
 }
 
 .androfus-sidebar {
-  background-color: #08090b;
-  border-right: 1px solid #2c2c2e;
+  background-color: #14171d;
+  border-right: 1px solid #262b35;
 }
 
 .androfus-sidebar list {
@@ -104,21 +105,21 @@ button.destructive-action {
 }
 
 .androfus-sidebar row {
-  border-radius: 10px;
-  margin: 2px 6px;
+  border-radius: 6px;
+  margin: 1px 6px;
 }
 
 .androfus-sidebar row:selected {
-  background-color: rgba(16, 185, 129, 0.22);
-  color: #34d399;
+  background-color: rgba(31, 157, 108, 0.18);
+  color: #e6edf3;
 }
 
 .androfus-section-title {
-  color: #34d399;
+  color: #8b949e;
   font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  margin-top: 8px;
-  margin-bottom: 2px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  margin-top: 10px;
+  margin-bottom: 3px;
   margin-left: 10px;
 }

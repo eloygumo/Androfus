@@ -40,20 +40,27 @@ Recommends:
  usbutils,
  zstd,
  xz-utils,
+ smartmontools,
+ rsync,
+ gdisk,
  adb,
  fastboot
 Suggests:
- qemu-system-x86,
- ovmf,
- pcsc-tools,
- libnfc-bin
-Description: Bootable USB creator, MultiBoot studio, disk lab & UART/ADB toolkit
- Androfus for Linux is a native GTK4 / Libadwaita application for creating
- bootable USB drives from Linux and Windows 10/11 ISOs, initializing Androy
- MultiBoot USB drives using GRUB2 (UEFI and Legacy BIOS), formatting and
- checking removable drives (FAT32, exFAT, NTFS, ext4, SHA-256/512/MD5, bad
- sector scanner, 1:1 IMG cloner), and working with Serial UART and
- ADB/Fastboot hardware devices.
+ cryptsetup,
+ btrfs-progs,
+ xfsprogs,
+ f2fs-tools,
+ udftools,
+ clamav,
+ usbguard,
+ gddrescue,
+ testdisk
+Description: 15-module Linux USB Engineering Suite, MultiBoot Studio & Disk Lab
+ Androfus for Linux is a native GTK4 / Libadwaita workstation suite focused
+ exclusively on USB drives and hardware engineering: ISO/IMG/RAW/Multi-USB
+ flashing, GRUB2/Ventoy MultiBoot, GParted-style partitioning, 12-filesystem
+ formatting, SMART diagnostics, KDiskMark-style benchmarks, USB cloning &
+ recovery, AndroVault Ultra & LUKS2 encryption, USB security, UART & DevTools.
  .
  Privileged block device writes are isolated inside a Polkit helper
  (/usr/libexec/androfus-helper) with built-in system-disk protection.

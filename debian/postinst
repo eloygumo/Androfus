@@ -8,8 +8,8 @@ if [ "$1" = "configure" ]; then
      ██▀ ██ ▀██       ANDROFUS FOR LINUX
      ██████████       ────────────────────────────────────────────────────
   ▄██████████████▄    Welcome to Androfus for Linux!
-  ████████▀███████    Open-source Bootable USB Creator, MultiBoot Studio,
-  ███████▀ ███████    Disk Lab & UART/ADB Hardware Toolkit.
+  ████████▀███████    15-Module Linux USB Engineering Suite:
+  ███████▀ ███████    Multi-USB, MultiBoot, Partitioner, Vault Ultra & UART.
   █████▀   ▀▀▀████
   ████       ▄████      * Launch Desktop GUI : androfus
   ███████  ▄██████      * Interactive Menu   : androfus --menu

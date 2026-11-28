@@ -1,12 +1,27 @@
 .TH ANDROFUS 1 "November 2026" "androfus 1.0.0" "User Commands"
 .SH NAME
-androfus \- Bootable USB creator, MultiBoot studio, disk lab & UART/ADB toolkit
+androfus \- 15-module Linux USB Engineering Suite, MultiBoot Studio, Partitioner & Security Toolkit
 .SH SYNOPSIS
 .B androfus
 [\fIOPTIONS\fR]
 .SH DESCRIPTION
 .B androfus
-is a free and open-source GTK4 / Libadwaita suite for Linux featuring 23 native tools across 6 categories: Boot & ISO Studio (RAW DD, Windows 10/11 UEFI/BIOS with WIM split & Win11 bypass, Androy MultiBoot GRUB2, OS Downloader, AndroBox QEMU/KVM VM, Ghost Mounter & Image Shrinker), Disks & Forensics (Formatter, Partition Manager, Hex Sector Viewer, Bad-Sector Scanner, 1:1 Cloner, Benchmark Pro, Fake-Capacity Detector, Secure Data Wiper, Hash Verifier), Storage Utilities (Storage Analyzer, Duplicate Finder, USB Junk Cleaner, Batch Renamer), Security & Network (AndroVault AES-256, Autorun Vaccine, Malware Triage, BadUSB Guard, Wi-Fi USB HTTP Server), Hardware & Kernel Lab (Serial UART, ADB/Fastboot + APK Extractor, sysfs Descriptors, dmesg/udev Monitor, Power/Thermals, Auto-Triage Self-Test, Script Runner), and Linux NFC Lab (USB Readers & NDEF Encoder/Decoder).
+is a free and open-source GTK4 / Libadwaita workstation suite focused exclusively on USB drives and hardware engineering across 15 integrated modules:
+(1) ISO/IMG/RAW/compressed Flashing with Windows 10/11 (WIM Split + Bypass), Linux Live Persistence, UEFI/BIOS/Secure Boot detection, Multi-USB Simultaneous Flash, ETA & Official Distro Downloader;
+(2) MultiBoot (GRUB2 + Ventoy) with category organization, per-distro persistence & ISO validation;
+(3) Integrated GParted-style Partition Manager (create, delete, resize, move/copy, label, UUID, GPT/MBR convert, flags, align, unallocated space, mount/unmount);
+(4) 12-Filesystem Formatter (FAT16, FAT32, exFAT, NTFS, ext2/3/4, Btrfs, XFS, F2FS, UDF, Linux Swap) with cluster size & secure erase;
+(5) Storage Diagnostics (bad blocks, fake capacity detector, FS checks, SMART, temperature, I/O errors, stability, auto-diagnosis);
+(6) CrystalDiskMark/KDiskMark-style Benchmarks (sequential, random 4K, IOPS, latency, sustained curve, history & comparison);
+(7) Cloning & Backups (USB-to-USB, partitions, 1:1 images, compressed images, incremental rsync, resumable error-tolerant map clone, sfdisk partition table backups);
+(8) Recovery & Repair (signature file carving + preview, lost partitions, FS/GPT/MBR repair, recovery reports);
+(9) USB Inspector (VID/PID, manufacturer, serial, USB version, speed, bMaxPower, descriptors, interfaces, endpoints, driver & hub tree);
+(10) USB Monitor (connect/disconnect, kernel events, live R/W traffic, error alerts, device history & log export);
+(11) USB Security (unknown device detection, whitelist/blacklist, USBGuard, BadUSB guard, Read-Only mount, ClamAV, LUKS2, GPG signature verify & exclusive AndroVault Ultra);
+(12) Advanced Storage Tools (Hex LBA viewer, partition table & metadata inspector, MD5/SHA-256/SHA-512, binary comparator, analyzer, duplicates, cleaner & batch renamer);
+(13) USB Serial UART (CH340, CP210x, FTDI, PL2303, baud/bits/parity/stopbits & session log export);
+(14) Developer Tools (authorized ADB, Fastboot, APK extractor, MTP, HID & udev rules/permissions);
+(15) Management & Reports (1-click PDF/JSON/CSV/TXT reports, concurrent task queue & customizable application name).
 .PP
 Privileged disk writes are performed via
 .BR pkexec (1)
@@ -16,10 +31,10 @@ with built-in protection that prevents modifying system disks.
 .SH OPTIONS
 .TP
 .BR help ", " \-h ", " \-\-help
-Display the complete Androfus help guide (commands, modules, and safety tips) and exit.
+Display the complete Androfus help guide (commands, 15 modules, and safety tips) and exit.
 .TP
 .BR menu ", " \-m ", " \-\-menu
-Open the full-screen \fIcfdisk\fR-style terminal UI covering all 23 tools (also opened automatically when running without a display server).
+Open the full-screen \fIcfdisk\fR-style terminal UI covering all 15 USB modules (also opened automatically when running without a display server).
 .TP
 .B \-\-plain\-menu
 Force the line-based interactive terminal menu instead of full-screen curses mode.
@@ -34,10 +49,28 @@ Display the installed version of Androfus and exit.
 List detected removable USB block devices in tab-separated format.
 .TP
 .B \-\-inspect \fIISO\fR
-Inspect an ISO or IMG file and print JSON metadata (detected OS type, WIM size, recommended mode).
+Inspect an ISO or IMG file and print JSON metadata (OS family, UEFI/BIOS/Secure Boot, compression, WIM size).
 .TP
 .B \-\-hash \fIFILE\fR
-Compute and print the SHA-256 checksum of \fIFILE\fR.
+Compute and print MD5, SHA-256, and SHA-512 checksums of \fIFILE\fR.
+.TP
+.B \-\-compare \fIFILE_A FILE_B\fR
+Compare two binary images byte-by-byte and report differences.
+.TP
+.B \-\-report \fIOUT_FILE\fR
+Export a 1-click full USB/Hardware/Security report in JSON, CSV, TXT, or PDF format.
+.TP
+.B \-\-self\-test
+Audit required and optional USB, filesystem, encryption, SMART, and developer tool dependencies.
+.TP
+.B \-\-vault\-encrypt \fISRC DST_AVLT\fR
+Encrypt a file or folder into an exclusive AndroVault Ultra \fI.avlt\fR container (reads passphrase from ANDROFUS_VAULT_PASSWORD or prompt).
+.TP
+.B \-\-vault\-decrypt \fISRC_AVLT OUT_DIR\fR
+Decrypt an AndroVault \fI.avlt\fR container into \fIOUT_DIR\fR.
+.TP
+.B \-\-set\-name \fINAME\fR
+Customize the application suite display name stored in user configuration.
 .SH AUTHOR
 Written by eloygumo <https://github.com/eloygumo/Androfus>.
 .SH LICENSE

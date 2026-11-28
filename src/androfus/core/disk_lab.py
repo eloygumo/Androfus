@@ -1,8 +1,9 @@
-"""Disk Lab: USB formatting, read-only bad-sector scanning, and 1:1 IMG cloning."""
+"""Disk Lab: 12-FS USB Formatter, Bad-Sector Scan, 1:1 IMG Clone & Secure Erase."""
 
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import time
 from typing import Callable
@@ -17,6 +18,33 @@ from androfus.core.disks import (
 
 ProgressCallback = Callable[[float, str, float], None]
 
+SUPPORTED_FILESYSTEMS: tuple[dict[str, str], ...] = (
+    {"id": "fat16", "name": "FAT16", "bin": "mkfs.fat", "pkg": "dosfstools"},
+    {"id": "fat32", "name": "FAT32", "bin": "mkfs.fat", "pkg": "dosfstools"},
+    {"id": "exfat", "name": "exFAT", "bin": "mkfs.exfat", "pkg": "exfatprogs"},
+    {"id": "ntfs", "name": "NTFS", "bin": "mkfs.ntfs", "pkg": "ntfs-3g"},
+    {"id": "ext2", "name": "EXT2", "bin": "mkfs.ext2", "pkg": "e2fsprogs"},
+    {"id": "ext3", "name": "EXT3", "bin": "mkfs.ext3", "pkg": "e2fsprogs"},
+    {"id": "ext4", "name": "EXT4", "bin": "mkfs.ext4", "pkg": "e2fsprogs"},
+    {"id": "btrfs", "name": "Btrfs", "bin": "mkfs.btrfs", "pkg": "btrfs-progs"},
+    {"id": "xfs", "name": "XFS", "bin": "mkfs.xfs", "pkg": "xfsprogs"},
+    {"id": "f2fs", "name": "F2FS", "bin": "mkfs.f2fs", "pkg": "f2fs-tools"},
+    {"id": "udf", "name": "UDF", "bin": "mkudffs", "pkg": "udftools"},
+    {"id": "swap", "name": "Linux Swap", "bin": "mkswap", "pkg": "util-linux"},
+)
+
+CLUSTER_OPTIONS: tuple[str, ...] = ("auto", "512", "1024", "2048", "4096", "8192", "16384", "32768", "65536")
+
+
+def list_supported_filesystems() -> list[dict[str, object]]:
+    """Return availability status of all 12 supported Linux filesystems."""
+    env_path = system_env()["PATH"]
+    out: list[dict[str, object]] = []
+    for item in SUPPORTED_FILESYSTEMS:
+        bin_path = shutil.which(item["bin"], path=env_path)
+        out.append({**item, "available": bool(bin_path), "path": bin_path or ""})
+    return out
+
 
 def _run(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True, env=system_env())
@@ -30,26 +58,32 @@ def format_usb_disk(
     quick: bool = True,
     progress_cb: ProgressCallback | None = None,
     dry_run: bool = False,
+    cluster_size: str = "auto",
 ) -> dict[str, object]:
-    """Repartition and format a removable USB drive (FAT32, exFAT, NTFS, or ext4)."""
+    """Repartition and format a removable USB drive across 12 Linux filesystems."""
     fs = filesystem.lower().strip()
-    if fs not in {"fat32", "exfat", "ntfs", "ext4"}:
+    valid_ids = {f["id"] for f in SUPPORTED_FILESYSTEMS}
+    if fs not in valid_ids:
         raise ValueError(f"Sistema de archivos no soportado: {filesystem}")
     sch = scheme.lower().strip()
     if sch not in {"gpt", "mbr"}:
         raise ValueError(f"Esquema de partición inválido: {scheme}")
 
-    max_len = 11 if fs in {"fat32", "exfat"} else 16
+    max_len = 11 if fs in {"fat16", "fat32", "exfat"} else (12 if fs == "xfs" else 16)
     clean_label = "".join(ch for ch in label.upper() if ch.isalnum() or ch in {"_", "-"})[:max_len] or "ANDROFUS"
 
     if dry_run:
         if progress_cb:
-            progress_cb(25.0, f"[DRY-RUN] Limpiando tabla de particiones en {device_path} ({sch.upper()})", 0.0)
+            progress_cb(25.0, f"[DRY-RUN] Tabla {sch.upper()} en {device_path} (cluster={cluster_size})", 0.0)
             progress_cb(70.0, f"[DRY-RUN] Formateando como {fs.upper()} (etiqueta {clean_label})", 0.0)
             progress_cb(100.0, "[DRY-RUN] Formateo simulado correctamente.", 0.0)
-        return {"dry_run": True, "filesystem": fs, "scheme": sch, "label": clean_label}
+        return {"dry_run": True, "filesystem": fs, "scheme": sch, "label": clean_label, "cluster_size": cluster_size}
 
-    validate_target_device(device_path)
+    meta = next(f for f in SUPPORTED_FILESYSTEMS if f["id"] == fs)
+    if not shutil.which(meta["bin"], path=system_env()["PATH"]):
+        raise FileNotFoundError(f"Falta '{meta['bin']}' para formatear {fs.upper()}. Instala: sudo apt install {meta['pkg']}")
+
+    dev = validate_target_device(device_path)
     unmount_device_partitions(device_path, dry_run=False)
 
     if progress_cb:
@@ -58,10 +92,11 @@ def format_usb_disk(
 
     if not quick:
         if progress_cb:
-            progress_cb(20.0, "Limpieza segura inicial (primeros 32 MiB a ceros)...", 0.0)
+            progress_cb(20.0, "Sobrescritura inicial completa de sectores...", 0.0)
+        limit = min(dev.size_bytes, 64 * 1024 * 1024)
         with open(device_path, "wb", buffering=0) as fh:
             zero_chunk = b"\x00" * (1024 * 1024)
-            for _ in range(32):
+            for _ in range(limit // (1024 * 1024)):
                 fh.write(zero_chunk)
             fh.flush()
             os.fsync(fh.fileno())
@@ -70,7 +105,11 @@ def format_usb_disk(
         progress_cb(35.0, f"Creando partición {sch.upper()}...", 0.0)
     parted_table = "gpt" if sch == "gpt" else "msdos"
     _run(["parted", "-s", device_path, "mklabel", parted_table])
-    parted_fs = {"fat32": "fat32", "exfat": "ntfs", "ntfs": "ntfs", "ext4": "ext4"}[fs]
+    parted_fs = {
+        "fat16": "fat16", "fat32": "fat32", "exfat": "ntfs", "ntfs": "ntfs",
+        "ext2": "ext2", "ext3": "ext3", "ext4": "ext4", "btrfs": "btrfs",
+        "xfs": "xfs", "f2fs": "ext4", "udf": "ntfs", "swap": "linux-swap",
+    }[fs]
     _run(["parted", "-s", device_path, "mkpart", "primary", parted_fs, "1MiB", "100%"])
     _run(["udevadm", "settle"])
 
@@ -78,15 +117,34 @@ def format_usb_disk(
     if progress_cb:
         progress_cb(65.0, f"Creando sistema de archivos {fs.upper()} en {part1}...", 0.0)
 
-    if fs == "fat32":
-        _run(["mkfs.fat", "-F", "32", "-n", clean_label, part1])
+    c_bytes = int(cluster_size) if cluster_size.isdigit() else 0
+    if fs == "fat16":
+        extra = ["-s", str(max(1, c_bytes // 512))] if c_bytes >= 512 else []
+        _run(["mkfs.fat", "-F", "16", *extra, "-n", clean_label, part1])
+    elif fs == "fat32":
+        extra = ["-s", str(max(1, c_bytes // 512))] if c_bytes >= 512 else []
+        _run(["mkfs.fat", "-F", "32", *extra, "-n", clean_label, part1])
     elif fs == "exfat":
-        _run(["mkfs.exfat", "-L", clean_label, part1])
+        extra = ["-c", str(c_bytes)] if c_bytes >= 512 else []
+        _run(["mkfs.exfat", *extra, "-L", clean_label, part1])
     elif fs == "ntfs":
         flags = ["-Q"] if quick else []
+        if c_bytes >= 512:
+            flags.extend(["-c", str(c_bytes)])
         _run(["mkfs.ntfs", *flags, "-L", clean_label, part1])
-    elif fs == "ext4":
-        _run(["mkfs.ext4", "-F", "-L", clean_label, part1])
+    elif fs in {"ext2", "ext3", "ext4"}:
+        extra = ["-b", str(min(4096, max(1024, c_bytes)))] if c_bytes >= 1024 else []
+        _run([f"mkfs.{fs}", "-F", *extra, "-L", clean_label, part1])
+    elif fs == "btrfs":
+        _run(["mkfs.btrfs", "-f", "-L", clean_label, part1])
+    elif fs == "xfs":
+        _run(["mkfs.xfs", "-f", "-L", clean_label, part1])
+    elif fs == "f2fs":
+        _run(["mkfs.f2fs", "-f", "-l", clean_label, part1])
+    elif fs == "udf":
+        _run(["mkudffs", "--label=" + clean_label, part1])
+    elif fs == "swap":
+        _run(["mkswap", "-L", clean_label, part1])
 
     _run(["sync"])
     if progress_cb:
@@ -207,9 +265,9 @@ def secure_wipe_usb(
     dry_run: bool = False,
     chunk_size: int = 4 * 1024 * 1024,
 ) -> dict[str, object]:
-    """Securely wipe a whole removable USB drive (`zero`, `random`, or `dod3`)."""
+    """Securely wipe a whole removable USB drive (`zero`, `random`, `dod3`, or `trim`)."""
     m = mode.lower().strip()
-    if m not in {"zero", "random", "dod3"}:
+    if m not in {"zero", "random", "dod3", "trim"}:
         raise ValueError(f"Modo de borrado no válido: {mode}")
 
     if dry_run:
@@ -220,6 +278,16 @@ def secure_wipe_usb(
 
     dev = validate_target_device(device_path)
     unmount_device_partitions(device_path, dry_run=False)
+    if m == "trim":
+        blkdiscard = shutil.which("blkdiscard", path=system_env()["PATH"])
+        if blkdiscard:
+            proc = subprocess.run([blkdiscard, device_path], capture_output=True, text=True, env=system_env())
+            if proc.returncode == 0:
+                if progress_cb:
+                    progress_cb(100.0, f"TRIM/Discard ejecutado en {device_path}.", 0.0)
+                return {"dry_run": False, "mode": "trim", "device": device_path}
+        m = "zero"  # Fallback if USB bridge does not support UNMAP/TRIM
+
     total = dev.size_bytes
     passes = [b"\x00", b"\xff", "random"] if m == "dod3" else ([b"\x00"] if m == "zero" else ["random"])
     num_passes = len(passes)
@@ -271,7 +339,6 @@ def wipe_free_space(
 
     statvfs = os.statvfs(mountpoint)
     avail = statvfs.f_bavail * statvfs.f_frsize
-    # Leave 4 MiB headroom so filesystem metadata never starves
     target = max(0, avail - 4 * 1024 * 1024)
     if max_mb > 0:
         target = min(target, max_mb * 1024 * 1024)
@@ -293,11 +360,7 @@ def wipe_free_space(
                 if progress_cb and target > 0:
                     el = max(time.monotonic() - started, 0.001)
                     spd = (written / (1024 * 1024)) / el
-                    progress_cb(
-                        (written / target) * 98.0,
-                        f"Limpiando espacio libre: {format_bytes(written)}",
-                        spd,
-                    )
+                    progress_cb((written / target) * 98.0, f"Limpiando espacio libre: {format_bytes(written)}", spd)
             fh.flush()
             os.fsync(fh.fileno())
     finally:

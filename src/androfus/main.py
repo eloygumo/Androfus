@@ -1,27 +1,33 @@
-"""Entrypoint for Androfus (GTK4/Libadwaita GUI, interactive terminal menu & CLI)."""
+"""Entrypoint for Androfus (GTK4/Libadwaita GUI, full-screen TUI & CLI automation)."""
 
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import sys
 
-from androfus import APP_NAME, __version__
+from androfus import __version__
 from androfus.cli_ui import (
     render_full_help,
     render_welcome_banner,
     run_interactive_menu,
 )
+from androfus.core.config import get_app_name, set_app_name
 from androfus.core.disks import format_bytes, list_usb_disks
 from androfus.core.iso import compute_checksum, inspect_image
+from androfus.core.kernel_lab import run_system_self_test
+from androfus.core.reports_lab import collect_full_system_report, export_report
+from androfus.core.sector_lab import compare_binary_images
+from androfus.core.vault_lab import decrypt_from_vault, encrypt_to_vault
 
 
 def build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="androfus",
         add_help=False,
-        description=f"{APP_NAME} {__version__} — Bootable USB, MultiBoot, Disk Lab & UART/ADB Toolkit",
+        description=f"{get_app_name()} {__version__} — 15-Module Linux USB Engineering Suite",
     )
     parser.add_argument("-h", "--help", action="store_true", help="Show full Androfus help and exit")
     parser.add_argument("-m", "--menu", action="store_true", help="Open full-screen cfdisk-style terminal UI")
@@ -30,7 +36,13 @@ def build_cli_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"androfus {__version__}")
     parser.add_argument("--list-usb", action="store_true", help="List detected safe removable USB drives")
     parser.add_argument("--inspect", metavar="ISO", help="Inspect an ISO/IMG file and print JSON metadata")
-    parser.add_argument("--hash", metavar="FILE", help="Compute SHA-256 hash of a file")
+    parser.add_argument("--hash", metavar="FILE", help="Compute MD5/SHA-256/SHA-512 hashes of a file")
+    parser.add_argument("--compare", nargs=2, metavar=("FILE_A", "FILE_B"), help="Compare two binary images byte-by-byte")
+    parser.add_argument("--report", metavar="OUT_FILE", help="Export 1-click report (json/csv/txt/pdf)")
+    parser.add_argument("--self-test", action="store_true", help="Run USB system dependency self-test")
+    parser.add_argument("--set-name", metavar="NAME", help="Customize application display name")
+    parser.add_argument("--vault-encrypt", nargs=2, metavar=("SRC", "DST_AVLT"), help="Encrypt with AndroVault Ultra")
+    parser.add_argument("--vault-decrypt", nargs=2, metavar=("SRC_AVLT", "OUT_DIR"), help="Decrypt AndroVault .avlt")
     return parser
 
 
@@ -62,6 +74,11 @@ def main(argv: list[str] | None = None) -> int:
         print(render_welcome_banner())
         return 0
 
+    if args.set_name:
+        saved = set_app_name(args.set_name)
+        print(f"Application name updated to: {saved}")
+        return 0
+
     if args.menu or args.plain_menu or subcmd == "menu":
         return _launch_terminal_menu(plain=args.plain_menu)
 
@@ -80,8 +97,40 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.hash:
-        digest = compute_checksum(args.hash, "sha256")
-        print(f"{digest}  {args.hash}")
+        print(json.dumps({
+            "file": args.hash,
+            "md5": compute_checksum(args.hash, "md5"),
+            "sha256": compute_checksum(args.hash, "sha256"),
+            "sha512": compute_checksum(args.hash, "sha512"),
+        }, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.compare:
+        res = compare_binary_images(args.compare[0], args.compare[1])
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if res.get("identical") else 1
+
+    if args.report:
+        rep = collect_full_system_report()
+        written = export_report(rep, args.report)
+        print(f"Report exported to: {written}")
+        return 0
+
+    if args.self_test:
+        for c in run_system_self_test():
+            print(f"[{c.status:<4}] {c.category:<12} {c.name:<18} {c.detail}")
+        return 0
+
+    if args.vault_encrypt:
+        pwd = os.environ.get("ANDROFUS_VAULT_PASSWORD") or getpass.getpass("Vault Ultra Password: ")
+        info = encrypt_to_vault(args.vault_encrypt[0], args.vault_encrypt[1], pwd)
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+        return 0
+
+    if args.vault_decrypt:
+        pwd = os.environ.get("ANDROFUS_VAULT_PASSWORD") or getpass.getpass("Vault Ultra Password: ")
+        info = decrypt_from_vault(args.vault_decrypt[0], args.vault_decrypt[1], pwd)
+        print(json.dumps(info, indent=2, ensure_ascii=False))
         return 0
 
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
