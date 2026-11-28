@@ -120,8 +120,9 @@ def render_full_help(color: bool | None = None) -> str:
     body = [
         "",
         sec("COMMANDS"),
-        cmd("androfus", "Open the GTK4 / Libadwaita GUI (auto-opens --menu if headless)"),
-        cmd("androfus --menu  (-m, menu)", "Launch the categorized interactive terminal menu (all 23 tools)"),
+        cmd("androfus", "Open the GTK4 / Libadwaita GUI (auto-opens TUI if headless)"),
+        cmd("androfus --menu  (-m, menu)", "Full-screen cfdisk-style terminal UI (all 23 tools)"),
+        cmd("androfus --plain-menu", "Line-based interactive terminal menu (for pipes / dumb TERM)"),
         cmd("androfus help    (-h, --help)", "Show this complete help guide and exit"),
         cmd("androfus welcome (--welcome)", "Display the green USB logo welcome banner"),
         cmd("androfus --list-usb", "List detected safe removable USB drives"),
@@ -314,6 +315,21 @@ class _TerminalMenu:
         self.write(_c(RED, f"[ERROR] Helper exited with code {code}: {err}", self._color))
         return False
 
+    # ---- Public tool dispatcher (shared by line menu & full-screen TUI) ----
+    def run_tool(self, category: str, sub: str) -> None:
+        dispatch = {
+            "boot": self._dispatch_boot,
+            "disks": self._dispatch_disks,
+            "storage": self._dispatch_storage,
+            "security": self._dispatch_security,
+            "hardware": self._dispatch_hardware,
+            "nfc": self._dispatch_nfc,
+        }
+        handler = dispatch.get(category)
+        if handler is None:
+            raise ValueError(f"Unknown tool category: {category}")
+        handler(sub)
+
     # ---- Category 1: ISO & Boot Studio ----
     def _menu_boot_studio(self) -> None:
         self._print_box(
@@ -330,6 +346,9 @@ class _TerminalMenu:
             ],
         )
         sub = self.ask("Boot Studio option", default="0")
+        self._dispatch_boot(sub)
+
+    def _dispatch_boot(self, sub: str) -> None:
         if sub == "1":
             iso_path = self.ask("Path to ISO or IMG file")
             if not iso_path or not os.path.isfile(iso_path):
@@ -457,6 +476,9 @@ class _TerminalMenu:
             ],
         )
         sub = self.ask("Disks & Forensics option", default="0")
+        self._dispatch_disks(sub)
+
+    def _dispatch_disks(self, sub: str) -> None:
         if sub == "1":
             self._print_usb_table()
         elif sub == "2":
@@ -562,6 +584,9 @@ class _TerminalMenu:
             ],
         )
         sub = self.ask("Storage option", default="0")
+        self._dispatch_storage(sub)
+
+    def _dispatch_storage(self, sub: str) -> None:
         if sub not in {"1", "2", "3", "4"}:
             return
         folder = self.ask("Target directory")
@@ -611,6 +636,9 @@ class _TerminalMenu:
             ],
         )
         sub = self.ask("Security & Network option", default="0")
+        self._dispatch_security(sub)
+
+    def _dispatch_security(self, sub: str) -> None:
         if sub == "1":
             src = self.ask("File or folder to encrypt")
             dst = self.ask("Output .avlt path", default=f"{src}.avlt")
@@ -664,8 +692,15 @@ class _TerminalMenu:
             ],
         )
         sub = self.ask("Hardware / Kernel option", default="0")
+        self._dispatch_hardware(sub)
+
+    def _dispatch_hardware(self, sub: str) -> None:
         if sub == "1":
-            for p in list_serial_ports() or []:
+            ports = list_serial_ports() or []
+            if not ports:
+                self.write("No serial UART ports detected.")
+                return
+            for p in ports:
                 self.write(f"  • {p.display_name}")
         elif sub == "2":
             devices, tools = list_android_devices()
@@ -730,6 +765,9 @@ class _TerminalMenu:
             ],
         )
         sub = self.ask("NFC option", default="0")
+        self._dispatch_nfc(sub)
+
+    def _dispatch_nfc(self, sub: str) -> None:
         if sub == "1":
             env = detect_nfc_environment()
             self.write(f"Readers: {env['readers'] or 'None'} | pcsc_scan={env['pcsc_scan']} | nfc-list={env['nfc_list']}")

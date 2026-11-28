@@ -44,9 +44,9 @@ Organizada en una barra lateral con buscador (`Adw.NavigationSplitView`) y acces
 - **Script Runner** (presets de diagnóstico y Bash local).
 - **Suite NFC Linux:** Detección de lectores USB (`ACR122U`, `PN532`, `PC/SC`, `libnfc`) + codificador/decodificador **NDEF URI/Texto**.
 
-### Bienvenida, menú en terminal y protección Polkit
+### Bienvenida, TUI a pantalla completa y protección Polkit
 - **Mensaje de bienvenida en verde al instalar con `apt` (`debian/postinst`):** incluye el pendrive verde de Androfus y comandos rápidos.
-- **Menú completo de terminal (`androfus --menu`)** y guía completa (`androfus help`).
+- **TUI a pantalla completa estilo `cfdisk` (`androfus --menu`):** interfaz `curses` verde esmeralda que ocupa toda la terminal con paneles laterales, salida en vivo y atajos de teclado (`--plain-menu` para modo texto clásico), además de guía completa (`androfus help`).
 - **Protección de discos del sistema:** `/usr/libexec/androfus-helper` (invocado vía `pkexec`) bloquea estrictamente discos que alojen `/`, `/boot`, `/home` o almacenamiento interno.
 
 ---
@@ -81,7 +81,8 @@ PYTHONPATH=src python3 -m androfus
 ### Comandos CLI rápidos y menú interactivo
 
 ```bash
-androfus --menu                # Menú interactivo en terminal
+androfus --menu                # TUI a pantalla completa estilo cfdisk
+androfus --plain-menu          # Menú interactivo clásico por líneas
 androfus help                  # Ayuda completa con módulos y consejos
 androfus welcome               # Banner de bienvenida en verde
 androfus --list-usb            # Listar unidades USB extraíbles seguras

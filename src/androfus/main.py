@@ -24,13 +24,27 @@ def build_cli_parser() -> argparse.ArgumentParser:
         description=f"{APP_NAME} {__version__} — Bootable USB, MultiBoot, Disk Lab & UART/ADB Toolkit",
     )
     parser.add_argument("-h", "--help", action="store_true", help="Show full Androfus help and exit")
-    parser.add_argument("-m", "--menu", action="store_true", help="Open interactive terminal menu")
+    parser.add_argument("-m", "--menu", action="store_true", help="Open full-screen cfdisk-style terminal UI")
+    parser.add_argument("--plain-menu", action="store_true", help="Force line-based terminal menu")
     parser.add_argument("--welcome", action="store_true", help="Show green welcome banner and exit")
     parser.add_argument("--version", action="version", version=f"androfus {__version__}")
     parser.add_argument("--list-usb", action="store_true", help="List detected safe removable USB drives")
     parser.add_argument("--inspect", metavar="ISO", help="Inspect an ISO/IMG file and print JSON metadata")
     parser.add_argument("--hash", metavar="FILE", help="Compute SHA-256 hash of a file")
     return parser
+
+
+def _launch_terminal_menu(plain: bool = False) -> int:
+    if (
+        not plain
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+        and os.environ.get("TERM", "") not in {"", "dumb"}
+    ):
+        from androfus.tui import run_fullscreen_tui
+
+        return run_fullscreen_tui()
+    return run_interactive_menu()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,8 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         print(render_welcome_banner())
         return 0
 
-    if args.menu or subcmd == "menu":
-        return run_interactive_menu()
+    if args.menu or args.plain_menu or subcmd == "menu":
+        return _launch_terminal_menu(plain=args.plain_menu)
 
     if args.list_usb:
         devices = list_usb_disks()
@@ -71,8 +85,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-        print("No display server detected — launching Androfus interactive terminal menu...")
-        return run_interactive_menu()
+        return _launch_terminal_menu(plain=False)
 
     from androfus.ui.window import run_gui
 
