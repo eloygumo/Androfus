@@ -366,9 +366,9 @@ def install_ventoy_multiboot(device_path: str, dry_run: bool = False) -> dict[st
     ventoy_bin = detect_ventoy()
     if dry_run:
         return {"dry_run": True, "ventoy": ventoy_bin or "not-installed", "device": device_path}
+    validate_target_device(device_path)
     if not ventoy_bin:
         raise FileNotFoundError("Ventoy is not installed on the system (use built-in GRUB2 or install Ventoy2Disk.sh).")
-    validate_target_device(device_path)
     unmount_device_partitions(device_path)
     subprocess.run([ventoy_bin, "-i", "-g", device_path], input="y\ny\n", text=True, check=True, env=system_env())
     return {"dry_run": False, "ventoy": ventoy_bin, "device": device_path}

@@ -15,7 +15,10 @@ import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+try:
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+except ImportError:
+    AESGCM = None  # type: ignore[assignment]
 
 from androfus.core.backup_lab import clone_with_error_recovery, incremental_file_backup
 from androfus.core.benchmark_lab import (
@@ -315,6 +318,7 @@ class FullSuiteTestCase(unittest.TestCase):
             self.assertEqual(renamed, 1)
             self.assertTrue(os.path.isfile(os.path.join(tmp, "pre_alpha_001.txt")))
 
+    @unittest.skipIf(AESGCM is None, "python3-cryptography not installed")
     def test_androvault_ultra_v2_and_v1_compat(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             plain = os.path.join(tmp, "secret.txt")

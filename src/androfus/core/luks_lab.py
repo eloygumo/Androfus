@@ -43,11 +43,11 @@ def luks_format_partition(
     if dry_run:
         return {"dry_run": True, "device": device_path, "part": part_num, "fs": fs, "label": label}
 
+    validate_target_device(device_path)
     cset = shutil.which("cryptsetup", path=system_env()["PATH"])
     if not cset:
         raise FileNotFoundError("Install 'cryptsetup' for LUKS2 encryption: sudo apt install cryptsetup")
 
-    validate_target_device(device_path)
     unmount_device_partitions(device_path)
     part_dev = partition_path(device_path, part_num)
     mapper = f"androfus_luks_{os.getpid()}"
@@ -86,10 +86,10 @@ def luks_open_partition(
     clean_map = "".join(ch for ch in mapper_name if ch.isalnum() or ch in {"_", "-"}) or "androfus_vol"
     if dry_run:
         return {"dry_run": True, "mapper": f"/dev/mapper/{clean_map}"}
+    validate_target_device(device_path)
     cset = shutil.which("cryptsetup", path=system_env()["PATH"])
     if not cset:
         raise FileNotFoundError("Missing cryptsetup.")
-    validate_target_device(device_path)
     part_dev = partition_path(device_path, part_num)
     subprocess.run([cset, "open", part_dev, clean_map, "-"], input=passphrase, text=True, check=True, env=system_env())
     return {"dry_run": False, "mapper": f"/dev/mapper/{clean_map}"}

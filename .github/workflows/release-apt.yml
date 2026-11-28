@@ -35,6 +35,7 @@ jobs:
             lintian \
             pybuild-plugin-pyproject \
             python3-all \
+            python3-cryptography \
             python3-setuptools
 
       - name: Run test suite

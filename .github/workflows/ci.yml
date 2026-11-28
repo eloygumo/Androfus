@@ -26,6 +26,7 @@ jobs:
             lintian \
             pybuild-plugin-pyproject \
             python3-all \
+            python3-cryptography \
             python3-gi \
             python3-setuptools \
             gir1.2-gtk-4.0 \

@@ -8,6 +8,7 @@ import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
 from androfus.helper import main as helper_main
 
@@ -53,6 +54,11 @@ class HelperDryRunTestCase(unittest.TestCase):
         code, events = self._run_helper(["format", "--device", "/etc/passwd", "--fs", "exfat"])
         self.assertEqual(code, 2)
         self.assertFalse(events[-1]["ok"])
+
+        with patch("shutil.which", return_value=None):
+            code2, events2 = self._run_helper(["format", "--device", "/etc/passwd", "--fs", "exfat"])
+        self.assertEqual(code2, 2)
+        self.assertFalse(events2[-1]["ok"])
 
 
 if __name__ == "__main__":

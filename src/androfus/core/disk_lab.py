@@ -79,11 +79,11 @@ def format_usb_disk(
             progress_cb(100.0, "[DRY-RUN] Format simulated cleanly.", 0.0)
         return {"dry_run": True, "filesystem": fs, "scheme": sch, "label": clean_label, "cluster_size": cluster_size}
 
+    dev = validate_target_device(device_path)
     meta = next(f for f in SUPPORTED_FILESYSTEMS if f["id"] == fs)
     if not shutil.which(meta["bin"], path=system_env()["PATH"]):
         raise FileNotFoundError(f"Missing '{meta['bin']}' for {fs.upper()} format. Install: sudo apt install {meta['pkg']}")
 
-    dev = validate_target_device(device_path)
     unmount_device_partitions(device_path, dry_run=False)
 
     if progress_cb:
