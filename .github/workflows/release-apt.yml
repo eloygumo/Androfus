@@ -2,6 +2,8 @@ name: Release .deb & Publish Signed APT Repo
 
 on:
   push:
+    branches:
+      - main
     tags:
       - "v*"
   workflow_dispatch:
@@ -12,7 +14,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: "pages-apt-release"
+  group: "pages-apt-release-${{ github.ref }}"
   cancel-in-progress: false
 
 jobs:
@@ -59,8 +61,28 @@ jobs:
           name: dist-deb
           path: dist-deb/
 
-  publish-apt-and-release:
+  github-release:
     needs: build-deb
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built .deb artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-deb
+          path: dist-deb
+
+      - name: Create GitHub Release (on tag push)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist-deb/*.deb
+            dist-deb/SHA256SUMS
+          generate_release_notes: true
+
+  publish-apt-pages:
+    needs: build-deb
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -75,22 +97,13 @@ jobs:
           name: dist-deb
           path: dist-deb
 
-      - name: Create GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist-deb/*.deb
-            dist-deb/SHA256SUMS
-          generate_release_notes: true
-
       - name: Build signed APT repository for GitHub Pages
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
         run: |
           if [ -z "$GPG_PRIVATE_KEY" ]; then
-            echo "::error::Falta el secreto GPG_PRIVATE_KEY en Settings -> Secrets -> Actions. Ejecuta scripts/setup_gpg_apt.sh para generarlo."
+            echo "::error::Missing GPG_PRIVATE_KEY secret in Settings -> Secrets -> Actions. Run scripts/setup_gpg_apt.sh to generate it."
             exit 1
           fi
 
@@ -100,8 +113,11 @@ jobs:
           # Import GPG signing key
           echo "$GPG_PRIVATE_KEY" | gpg --batch --import
           KEY_ID=$(gpg --list-secret-keys --with-colons | awk -F: '/^sec/ {print $5; exit}')
+          if [ -z "$KEY_ID" ]; then
+            echo "::error::Failed to import secret key from GPG_PRIVATE_KEY."
+            exit 1
+          fi
 
-          # Preserve previous .deb versions if gh-pages already has pool/
           mkdir -p apt-site/pool/main/a/androfus
           cp dist-deb/*.deb apt-site/pool/main/a/androfus/
 
@@ -127,18 +143,22 @@ jobs:
             -o APT::FTPArchive::Release::Description="Official Androfus APT Repository by eloygumo" \
             release dists/stable > dists/stable/Release
 
-          GPG_OPTS="--batch --yes --pinentry-mode loopback"
           if [ -n "$GPG_PASSPHRASE" ]; then
-            GPG_OPTS="$GPG_OPTS --passphrase $GPG_PASSPHRASE"
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" \
+              --default-key "$KEY_ID" -abs -o dists/stable/Release.gpg dists/stable/Release
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$GPG_PASSPHRASE" \
+              --default-key "$KEY_ID" --clearsign -o dists/stable/InRelease dists/stable/Release
+          else
+            gpg --batch --yes --pinentry-mode loopback --passphrase "" \
+              --default-key "$KEY_ID" -abs -o dists/stable/Release.gpg dists/stable/Release
+            gpg --batch --yes --pinentry-mode loopback --passphrase "" \
+              --default-key "$KEY_ID" --clearsign -o dists/stable/InRelease dists/stable/Release
           fi
-
-          gpg $GPG_OPTS --default-key "$KEY_ID" -abs -o dists/stable/Release.gpg dists/stable/Release
-          gpg $GPG_OPTS --default-key "$KEY_ID" --clearsign -o dists/stable/InRelease dists/stable/Release
 
           # Landing page for GitHub Pages
           cat <<'EOF' > index.html
           <!doctype html>
-          <html lang="es">
+          <html lang="en">
           <head>
             <meta charset="utf-8" />
             <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -153,15 +173,15 @@ jobs:
           </head>
           <body>
             <h1>Androfus APT Repository</h1>
-            <p>Repositorio oficial APT de <strong>Androfus para Linux</strong> (Debian, Ubuntu, Linux Mint, Pop!_OS).</p>
+            <p>Official signed APT repository for <strong>Androfus for Linux</strong> (Debian, Ubuntu, Linux Mint, Pop!_OS).</p>
             <div class="card">
-              <h2>Instalar con apt</h2>
+              <h2>Install with apt</h2>
               <pre>curl -fsSL https://eloygumo.github.io/Androfus/pubkey.gpg | sudo gpg --dearmor -o /usr/share/keyrings/androfus.gpg
           echo "deb [signed-by=/usr/share/keyrings/androfus.gpg] https://eloygumo.github.io/Androfus stable main" | sudo tee /etc/apt/sources.list.d/androfus.list
           sudo apt update
           sudo apt install androfus</pre>
             </div>
-            <p style="margin-top:20px;">Código fuente (GPL-3.0): <a href="https://github.com/eloygumo/Androfus">github.com/eloygumo/Androfus</a></p>
+            <p style="margin-top:20px;">Source code (GPL-3.0): <a href="https://github.com/eloygumo/Androfus">github.com/eloygumo/Androfus</a></p>
           </body>
           </html>
           EOF
